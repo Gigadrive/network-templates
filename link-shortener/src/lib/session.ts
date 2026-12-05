@@ -2,8 +2,13 @@ import { createHash, createHmac, timingSafeEqual } from 'node:crypto';
 
 import { cookies } from 'next/headers';
 
-const COOKIE_NAME = 'admin_session';
+const SECURE = process.env.NODE_ENV === 'production';
+// Every app on *.gigadrive.app shares that parent domain. The __Host- prefix makes the browser refuse
+// a cookie of this name that another app sets for the whole domain. It needs HTTPS, so local
+// development keeps the plain name.
+const COOKIE_NAME = SECURE ? '__Host-admin_session' : 'admin_session';
 const MAX_AGE_SECONDS = 7 * 24 * 60 * 60;
+const COOKIE_OPTIONS = { httpOnly: true, secure: SECURE, sameSite: 'lax', path: '/' } as const;
 
 function adminPassword(): string | null {
   const value = process.env.ADMIN_PASSWORD;
@@ -35,16 +40,14 @@ export async function startSession(): Promise<void> {
   if (!password) throw new Error('ADMIN_PASSWORD is not set.');
   const expires = String(Date.now() + MAX_AGE_SECONDS * 1000);
   (await cookies()).set(COOKIE_NAME, `${expires}.${sign(expires, password)}`, {
-    httpOnly: true,
-    secure: process.env.NODE_ENV === 'production',
-    sameSite: 'lax',
-    path: '/',
+    ...COOKIE_OPTIONS,
     maxAge: MAX_AGE_SECONDS,
   });
 }
 
 export async function endSession(): Promise<void> {
-  (await cookies()).delete(COOKIE_NAME);
+  // A __Host- cookie is only replaced by one with the same attributes, so expire it that way.
+  (await cookies()).set(COOKIE_NAME, '', { ...COOKIE_OPTIONS, maxAge: 0 });
 }
 
 export async function isSignedIn(): Promise<boolean> {
