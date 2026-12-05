@@ -1,17 +1,14 @@
 # Serves and removes a note's files. Links point here rather than at storage,
-# so they keep working: each click checks the session and mints a fresh
-# signed URL that lasts five minutes.
+# so they keep working: each click checks the session and redirects to a
+# signed URL that lasts five minutes (the storage service reuses one for up
+# to four minutes, so a page of thumbnails does not sign each one again).
 class AttachmentsController < ApplicationController
   include ActiveStorage::SetCurrent
 
   before_action :set_attachment
 
   def show
-    disposition = params[:download].present? ? :attachment : :inline
-    url = @attachment.blob.url(expires_in: 5.minutes, disposition: disposition)
-    # Let the browser reuse the redirect while the signed URL is still valid.
-    expires_in 4.minutes, private: true
-    redirect_to url, allow_other_host: true
+    redirect_to @attachment.blob.url(expires_in: 5.minutes), allow_other_host: true
   rescue ActiveStorage::FileNotFoundError
     head :not_found
   end

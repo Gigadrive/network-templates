@@ -19,8 +19,7 @@ class NotesController < ApplicationController
 
   def create
     @note = Note.new(note_params)
-    @note.attach_uploads(uploads)
-    if @note.save
+    if @note.save_with_uploads(uploads)
       redirect_to @note, notice: "Note saved."
     else
       render :new, status: :unprocessable_content
@@ -32,8 +31,7 @@ class NotesController < ApplicationController
 
   def update
     @note.assign_attributes(note_params)
-    @note.attach_uploads(uploads)
-    if @note.save
+    if @note.save_with_uploads(uploads)
       redirect_to @note, notice: "Note updated."
     else
       render :edit, status: :unprocessable_content

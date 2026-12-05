@@ -18,7 +18,7 @@
 
   <%= form.label :files, note.files.attached? ? "Add files" : "Files" %>
   <%= form.file_field :files, multiple: true %>
-  <p class="hint">Up to <%= Note::MAX_FILES %> files per note and <%= Note::MAX_UPLOAD_BYTES / 1.megabyte %> MB per save. Photos are shown as they are; other files can be opened or downloaded.</p>
+  <p class="hint">Up to <%= Note::MAX_FILES %> files per note and <%= Note::MAX_UPLOAD_BYTES / 1.megabyte %> MB per save. Photos are shown as they are; other files open in the browser or download, depending on their type.</p>
 
   <div class="actions">
     <%= form.submit note.new_record? ? "Save note" : "Save changes", class: "button" %>

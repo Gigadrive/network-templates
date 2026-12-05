@@ -98,17 +98,24 @@ app/controllers/attachments_controller.rb       redirects to a fresh signed URL,
 app/models/note.rb                              validations, search, and the storage key for each file
 ```
 
-**Saving a note with files.** The form posts to the Function, which checks the limits (10 files per
-note, 5 MB per save, since a request to a Function carries at most 6 MiB). Each file gets the key
-`notes/<random>/<file name>`. The storage service hashes it, opens an upload session in the bucket
-for exactly that key, size and SHA-256, and sends the bytes with one tus `PATCH`; File Storage
-checks the digest before the object exists. Active Storage then records the file in the database.
-Photos are shown as uploaded: the Ruby runtime has no libvips, so Active Storage variants and image
-analysis are turned off.
+**Saving a note with files.** The form posts to the Function, which checks the limits first (10
+files per note, 5 MB per save, since a request to a Function carries at most 6 MiB, and no empty
+files). Each file gets the key `notes/<random>/<file name>`, with characters other than ASCII
+letters, digits, dots, hyphens and underscores turned into hyphens. The storage service hashes it,
+opens an upload session in the bucket for exactly that key, size and SHA-256, and sends the bytes
+with one tus `PATCH`; File Storage checks the digest before the object exists. Only when every file
+has arrived does the app save the note and its file records, in one transaction. If an upload or
+the save fails, the note is not saved, the files that did arrive are deleted again, and the page
+says File Storage could not be reached. Photos are shown as uploaded: the Ruby runtime has no
+libvips, so Active Storage variants and image analysis are turned off.
 
 **Showing a file.** Links go to `/files/<id>` on the app. It checks the session, finds the object,
-asks File Storage for a signed URL that lasts five minutes, and redirects to it. The URL ends in the
-file's name, so a download keeps it. **Remove** and deleting a note move the objects to the bucket's
+asks File Storage for a signed URL that lasts five minutes, and redirects to it. Each running copy
+of the app reuses a signed URL for up to four minutes, so a page of thumbnails does not sign every
+image again. A signed URL cannot set a download name, so the browser decides from the file's type
+whether to show it or download it, and a downloaded file is named after the end of its key: the
+original name, with other characters replaced by hyphens. The app itself always shows the original
+name. **Remove** and deleting a note move the objects to the bucket's
 [trash](https://docs.gigadrive.de/network/file-storage/trash), where they stay restorable for 30
 days.
 
@@ -120,10 +127,15 @@ fills in `?` placeholders itself and would also replace a `?` inside a value; `i
 whose values the adapter reads back with their SQL quotes. The Rails build step runs
 `bin/rails assets:precompile` with the database variables set, and `lib/tasks/gigadrive.rake` makes
 that run `db:migrate` first, so every deployment starts against its schema. Write migrations that
-the previous deployment can live with, since it keeps serving until the new one is live.
+the previous deployment can live with, since it keeps serving until the new one is live. Every
+branch deployed to Preview shares one Preview database, so a branch's migration changes it for all
+of them; give a long-running branch its own environment, as
+[Environments and forks](https://docs.gigadrive.de/network/databases/environments-and-forks)
+describes.
 
 **Signing in.** One password from `JOURNAL_PASSWORD`, compared in constant time; a wrong one is
-answered after half a second, and sign-in attempts are rate-limited. The session cookie is named
+answered after half a second, and each running copy of the app allows 10 sign-in attempts per five
+minutes (the count lives in that copy's memory, so it is not a global limit). The session cookie is named
 `__Host-journal_session` over HTTPS and holds the sign-in time and a fingerprint of the password,
 which the server checks on every request. Forms carry Rails' CSRF token and Rails checks the
 `Origin` header. Other apps on `gigadrive.app` count as the same site, so the app also refuses any

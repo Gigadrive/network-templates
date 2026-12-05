@@ -25,6 +25,7 @@ module ActiveStorage
       @public = false
       @token_lock = Mutex.new
       @object_ids = Concurrent::Map.new
+      @signed_urls = Concurrent::Map.new
     end
 
     def upload(key, io, checksum: nil, content_type: nil, **)
@@ -93,6 +94,7 @@ module ActiveStorage
           api(:delete, "#{bucket_path}/objects/#{id}", allow_not_found: true)
         end
         @object_ids.delete(key)
+        @signed_urls.delete(key)
       end
     end
 
@@ -101,6 +103,7 @@ module ActiveStorage
         each_object(prefix) do |object|
           api(:delete, "#{bucket_path}/objects/#{object["id"]}", allow_not_found: true)
           @object_ids.delete(object["key"])
+          @signed_urls.delete(object["key"])
         end
       end
     end
@@ -116,16 +119,31 @@ module ActiveStorage
     end
 
     private
-      # File Storage cannot set a download name or disposition on a signed URL.
-      # The app puts the file name at the end of each key instead.
+      # File Storage cannot set a download name or disposition on a signed URL,
+      # so `filename:` and `disposition:` are ignored. The app ends each key in
+      # a version of the file name instead.
       def private_url(key, expires_in:, **)
         signed_url(key, expires_in)
       end
 
+      # A page of thumbnails asks for many URLs at once, and each would cost a
+      # lookup and a signing call. A signed URL is reused while at least a
+      # minute of its life is left, so a five-minute URL serves for four.
       def signed_url(key, expires_in)
+        seconds = expires_in.to_i.clamp(60, 86_400)
+        cached = @signed_urls[key]
+        return cached[:url] if cached && cached[:expires_at] - Time.now >= [ 60, seconds / 2 ].min
+
         id = object_id_for(key) or raise ActiveStorage::FileNotFoundError, key
-        api(:get, "#{bucket_path}/objects/#{id}/access-url",
-          query: { expiresInSeconds: expires_in.to_i.clamp(60, 86_400) }).fetch("url")
+        url = api(:get, "#{bucket_path}/objects/#{id}/access-url", query: { expiresInSeconds: seconds }).fetch("url")
+        forget_expired_urls if @signed_urls.size > 1_000
+        @signed_urls[key] = { url: url, expires_at: Time.now + seconds }
+        url
+      end
+
+      def forget_expired_urls
+        now = Time.now
+        @signed_urls.each_pair { |key, entry| @signed_urls.delete(key) if entry[:expires_at] <= now }
       end
 
       # The API addresses objects by ID; a key is found by listing its prefix.
