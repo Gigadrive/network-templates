@@ -1,0 +1,21 @@
+version: 4
+
+services:
+  # The delivery log behind the dashboard. Migrated by `pnpm build`.
+  databases:
+    main: ~
+
+  # Every accepted webhook becomes one message. The platform pushes it to the
+  # consumer route, retries with backoff when it fails, and keeps the ones that
+  # run out of attempts as dead letters you can resend from the dashboard.
+  queues:
+    webhooks:
+      consumer: /queues/webhooks
+      maxAttempts: 10
+      # A delivery must finish within this, minus one second. Forwarding waits
+      # at most 10 seconds per destination, and the Function stops at 30.
+      visibilityTimeout: 20s
+      # Stripe retries an event for up to three days, so remember its ID as long.
+      deduplicationWindow: 3d
+      # Dead letters stay resendable for a week.
+      retention: 7d
