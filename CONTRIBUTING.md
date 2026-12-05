@@ -53,8 +53,8 @@ Plain, direct sentences. No marketing claims the code does not back up.
 ```bash
 git clone https://github.com/Gigadrive/network-templates.git
 cd network-templates/<slug>
-npx gigadrive login
-npx gigadrive deploy
+npx gigadrive@latest login
+npx gigadrive@latest deploy
 ```
 
 `gigadrive deploy` uploads the current directory, creates an application named after it on the

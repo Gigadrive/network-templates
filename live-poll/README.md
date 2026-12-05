@@ -16,8 +16,8 @@ Ask a room a question and watch the answers arrive live on the big screen, while
 ```bash
 git clone https://github.com/Gigadrive/network-templates.git
 cd network-templates/live-poll
-npx gigadrive login
-npx gigadrive deploy
+npx gigadrive@latest login
+npx gigadrive@latest deploy
 ```
 
 `gigadrive deploy` uploads the directory, creates an application named after it on the first run, and deploys it to the Preview environment. The build creates the database and its tables. To run it in Production on your own domain, put this directory in a repository of your own and import it in the console (Import from Git): pushes to `main` then deploy to Production and other branches to Preview.
@@ -27,10 +27,10 @@ After the first deploy:
 1. Set `PRESENTER_PASSWORD` for each environment you use, marked sensitive. In the console it is under your application's **Settings > Variables**. With the CLI, sensitive values need the environment's ID:
 
    ```bash
-   npx gigadrive env set --env <environment ID> --sensitive PRESENTER_PASSWORD=<a long random password>
+   npx gigadrive@latest env set --env <environment ID> --sensitive PRESENTER_PASSWORD=<a long random password>
    ```
 
-2. Deploy again with `npx gigadrive deploy`, since variables reach the next deployment.
+2. Deploy again with `npx gigadrive@latest deploy`, since variables reach the next deployment.
 3. Open the deployment, select **Presenter sign-in**, and create a poll. The big screen opens with the join code and a QR code.
 
 ### How many people fit in a room

@@ -22,8 +22,8 @@ A photographer's portfolio in Next.js, where every photo is resized and re-encod
 ```bash
 git clone https://github.com/Gigadrive/network-templates.git
 cd network-templates/photo-portfolio
-npx gigadrive login
-npx gigadrive deploy
+npx gigadrive@latest login
+npx gigadrive@latest deploy
 ```
 
 `gigadrive deploy` uploads the current directory, creates an application named after it on the

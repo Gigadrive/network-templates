@@ -20,8 +20,8 @@ git clone https://github.com/Gigadrive/network-templates.git
 cd network-templates/docs-site
 bundle install
 bundle exec jekyll build
-npx gigadrive login
-npx gigadrive deploy
+npx gigadrive@latest login
+npx gigadrive@latest deploy
 ```
 
 `gigadrive deploy` uploads the current directory, creates an application named after it on the first run, and deploys it to the Preview environment. To run it in Production on your own domain, put the template's directory in a repository of your own and import it in the console (Import from Git): pushes to `main` then deploy to Production and other branches to Preview.

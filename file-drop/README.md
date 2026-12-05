@@ -25,8 +25,8 @@ working after the time you choose.
 ```bash
 git clone https://github.com/Gigadrive/network-templates.git
 cd network-templates/file-drop
-npx gigadrive login
-npx gigadrive deploy
+npx gigadrive@latest login
+npx gigadrive@latest deploy
 ```
 
 `gigadrive deploy` uploads the current directory, creates an application named after it on the
@@ -39,8 +39,8 @@ to one environment, so pass the Preview environment's ID, which the console show
 application's environments:
 
 ```bash
-npx gigadrive env set UPLOAD_PASSWORD=<a long password> --sensitive --env <preview environment ID>
-npx gigadrive deploy
+npx gigadrive@latest env set UPLOAD_PASSWORD=<a long password> --sensitive --env <preview environment ID>
+npx gigadrive@latest deploy
 ```
 
 To run it in Production on your own domain, put this directory in a repository of your own and

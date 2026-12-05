@@ -9,8 +9,8 @@ it, and make it yours.
 ```bash
 git clone https://github.com/Gigadrive/network-templates.git
 cd network-templates/<template>
-npx gigadrive login
-npx gigadrive deploy
+npx gigadrive@latest login
+npx gigadrive@latest deploy
 ```
 
 `gigadrive deploy` creates an application named after the directory and deploys it to its Preview

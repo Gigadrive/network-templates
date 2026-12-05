@@ -28,8 +28,8 @@ Check your URLs every five minutes, keep the history in SQLite, and publish a st
 ```bash
 git clone https://github.com/Gigadrive/network-templates.git
 cd network-templates/uptime-monitor
-npx gigadrive login
-npx gigadrive deploy
+npx gigadrive@latest login
+npx gigadrive@latest deploy
 ```
 
 `gigadrive deploy` uploads the current directory, creates an application named after it on the
@@ -43,8 +43,8 @@ environment, so pass the Preview environment's ID, which the console shows on th
 environments:
 
 ```bash
-npx gigadrive env set ADMIN_PASSWORD=<a long password> --sensitive --env <preview environment ID>
-npx gigadrive deploy
+npx gigadrive@latest env set ADMIN_PASSWORD=<a long password> --sensitive --env <preview environment ID>
+npx gigadrive@latest deploy
 ```
 
 Then open `/admin`, sign in, and add a monitor: a name, the URL, and the status code you expect.
