@@ -1,0 +1,11 @@
+version: 4
+
+services:
+  databases:
+    main: ~
+
+# Roll the previous day's clicks up into per-day counts at 00:05 UTC.
+# Cron jobs run only for production deployments.
+crons:
+  - path: /api/cron/rollup
+    schedule: '5 0 * * *'
