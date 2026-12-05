@@ -17,7 +17,7 @@ import { ApiError } from '@gigadrive/sdk';
 import { SignedInGuard } from '../auth/signed-in.guard.js';
 import { config } from '../config.js';
 import { BUCKET, gigadrive, inEnvironment } from '../storage.js';
-import { type Job, JOB_ID, JobsStore } from './jobs.store.js';
+import { type Job, JOB_ID, jobState, JobsStore } from './jobs.store.js';
 import { JobFailed, ProcessorService } from './processor.service.js';
 import { jobQueue } from './queue.js';
 
@@ -25,7 +25,7 @@ import { jobQueue } from './queue.js';
 export function jobSummary(job: Job) {
   return {
     id: job.id,
-    status: job.status,
+    status: jobState(job),
     percent: job.size > 0 ? Math.min(100, Math.round((job.bytesRead / job.size) * 100)) : 0,
     bytesRead: job.bytesRead,
     size: job.size,
@@ -79,7 +79,7 @@ export class JobsController {
         inEnvironment()
       );
       if (!upload) throw new Error('File Storage returned no upload URL.');
-      await this.jobs.setUploadSession(id, session.id);
+      await this.jobs.setUploadSession(id, session.id, Date.parse(session.expiresAt));
       return { id, uploadUrl: upload.url, expiresAt: session.expiresAt };
     } catch (error) {
       await this.jobs.delete(id);

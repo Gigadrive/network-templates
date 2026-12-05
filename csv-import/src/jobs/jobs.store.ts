@@ -13,6 +13,8 @@ export interface Job {
   status: JobStatus;
   inputKey: string;
   uploadSessionId: string | null;
+  /** When the upload session expires, in Unix milliseconds. */
+  uploadExpiresAt: number | null;
   attempt: number;
   createdAt: number;
   queuedAt: number | null;
@@ -35,6 +37,18 @@ export interface Job {
 }
 
 export const ACTIVE: readonly JobStatus[] = ['uploading', 'queued', 'processing', 'saving'];
+
+/**
+ * What the pages and the API show. A job still waiting for its upload after the upload session
+ * expired never gets its file, since an expired session cannot be resumed: it shows as expired.
+ */
+export type JobState = JobStatus | 'expired';
+
+export function jobState(job: Job, now = Date.now()): JobState {
+  return job.status === 'uploading' && job.uploadExpiresAt !== null && now >= job.uploadExpiresAt ? 'expired' : job.status;
+}
+
+export const isActive = (job: Job) => ACTIVE.includes(job.status) && jobState(job) !== 'expired';
 export const JOB_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
 const num = (value: unknown) => (value === null || value === undefined ? null : Number(value));
@@ -48,6 +62,7 @@ function toJob(row: Row): Job {
     status: String(row.status) as JobStatus,
     inputKey: String(row.input_key),
     uploadSessionId: str(row.upload_session_id),
+    uploadExpiresAt: num(row.upload_expires_at),
     attempt: Number(row.attempt),
     createdAt: Number(row.created_at),
     queuedAt: num(row.queued_at),
@@ -86,8 +101,11 @@ export class JobsStore {
     });
   }
 
-  async setUploadSession(id: string, sessionId: string): Promise<void> {
-    await db.execute({ sql: 'UPDATE jobs SET upload_session_id = ? WHERE id = ?', args: [sessionId, id] });
+  async setUploadSession(id: string, sessionId: string, expiresAt: number): Promise<void> {
+    await db.execute({
+      sql: 'UPDATE jobs SET upload_session_id = ?, upload_expires_at = ? WHERE id = ?',
+      args: [sessionId, expiresAt, id],
+    });
   }
 
   async get(id: string): Promise<Job | null> {

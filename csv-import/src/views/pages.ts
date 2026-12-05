@@ -1,9 +1,10 @@
 import { CANONICAL_COLUMNS } from '../csv/rules.js';
-import { ACTIVE, type Job, type JobStatus } from '../jobs/jobs.store.js';
+import { isActive, type Job, type JobState, jobState } from '../jobs/jobs.store.js';
 import { formatBytes, formatDate, formatDuration, formatNumber, html, layout } from './html.js';
 
-const STATUS_LABELS: Record<JobStatus, string> = {
+const STATUS_LABELS: Record<JobState, string> = {
   uploading: 'Waiting for upload',
+  expired: 'Upload expired',
   queued: 'Queued',
   processing: 'Processing',
   saving: 'Saving results',
@@ -14,10 +15,10 @@ const STATUS_LABELS: Record<JobStatus, string> = {
 const DELIMITER_NAMES: Record<string, string> = { ',': 'comma', ';': 'semicolon', '\t': 'tab', '|': 'pipe' };
 
 const percent = (job: Job) => (job.size > 0 ? Math.min(100, Math.round((job.bytesRead / job.size) * 100)) : 0);
-const isActive = (job: Job) => ACTIVE.includes(job.status);
 
 function status(job: Job) {
-  return html`<span class="status status-${job.status}" data-field="status">${STATUS_LABELS[job.status]}</span>`;
+  const state = jobState(job);
+  return html`<span class="status status-${state}" data-field="status">${STATUS_LABELS[state]}</span>`;
 }
 
 function progressBar(job: Job) {
@@ -47,7 +48,7 @@ export function signInPage(options: { error?: string; configured: boolean }): st
 
 export function homePage(jobs: Job[], maxUploadBytes: number): string {
   const rows = jobs.map(
-    (job) => html`<tr data-job="${job.id}" data-status="${job.status}">
+    (job) => html`<tr data-job="${job.id}" data-status="${jobState(job)}">
       <td>
         <a class="file" href="/jobs/${job.id}">${job.fileName}</a>
         <div class="muted small">${formatBytes(job.size)}</div>
@@ -136,7 +137,7 @@ export function jobPage(job: Job): string {
   return layout(
     `${job.fileName} · CSV import`,
     html`<p class="back"><a href="/">All jobs</a></p>
-      <section class="card" data-job="${job.id}" data-status="${job.status}">
+      <section class="card" data-job="${job.id}" data-status="${jobState(job)}">
         <div class="title-row">
           <div>
             <h1>${job.fileName}</h1>
@@ -157,6 +158,12 @@ export function jobPage(job: Job): string {
                 ${job.attempt > 1 ? html` · attempt ${job.attempt}` : null}
               </p>
             </div>`
+          : null}
+        ${jobState(job) === 'expired' && job.uploadExpiresAt
+          ? html`<p class="error">
+              The upload did not finish before its upload session expired at ${formatDate(job.uploadExpiresAt)}. Delete this
+              job and upload the file again.
+            </p>`
           : null}
         ${job.error
           ? html`<p class="error">${job.error}${job.status !== 'failed' ? ' The queue is retrying.' : null}</p>`
@@ -213,5 +220,17 @@ export function jobPage(job: Job): string {
         <button class="link danger" type="submit">${isActive(job) ? 'Stop and delete this job' : 'Delete this job and its files'}</button>
       </form>`,
     { signedIn: true }
+  );
+}
+
+export function notFoundPage(message: string, signedIn: boolean): string {
+  return layout(
+    'Not found · CSV import',
+    html`<section class="card empty">
+      <h1>Not found</h1>
+      <p class="muted">${message}</p>
+      <p><a href="/">Back to all jobs</a></p>
+    </section>`,
+    { signedIn }
   );
 }

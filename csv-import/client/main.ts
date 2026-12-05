@@ -130,11 +130,11 @@ async function poll(element: HTMLElement) {
   element.querySelectorAll<HTMLElement>('[data-field="bar"]').forEach((bar) => (bar.style.width = `${job.percent}%`));
 }
 
-const running = [...document.querySelectorAll<HTMLElement>('[data-job]')].filter((element) =>
+// A job waiting for its upload is followed too: its upload finishes in another tab, or its upload
+// session expires and the job shows as expired. A job that no longer exists reloads the page.
+const followed = [...document.querySelectorAll<HTMLElement>('[data-job]')].filter((element) =>
   ACTIVE.includes(element.dataset.status ?? '')
 );
-// A job still waiting for its upload is not followed: its upload happens in another tab, or never.
-const followed = running.filter((element) => element.dataset.status !== 'uploading');
 if (followed.length > 0) {
   setInterval(() => followed.forEach((element) => void poll(element).catch(() => undefined)), 2000);
 }

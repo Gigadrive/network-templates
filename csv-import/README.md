@@ -31,7 +31,7 @@ file and an error report when the job is done.
 ## Deploy
 
 ```bash
-git clone https://github.com/Gigadrive/network-templates.git
+git clone --depth 1 https://github.com/Gigadrive/network-templates.git
 cd network-templates/csv-import
 npx gigadrive@latest login
 npx gigadrive@latest deploy
@@ -43,17 +43,14 @@ bucket, the `main` database and the `csv-jobs` queue that `gigadrive.yaml` decla
 creates the table.
 
 The app stays locked until it has a password, so a fresh deployment is never an open upload form.
-Set `ADMIN_PASSWORD` once the application exists, then deploy again. A sensitive variable belongs to
-one environment, so pass the Preview environment's ID, which the console shows on the application's
-environments:
+Once the application exists, set `ADMIN_PASSWORD` in the console: open the application's
+**Settings > Variables**, pick the Preview environment, and tick **Secret**. Then deploy again:
 
 ```bash
-npx gigadrive@latest env set ADMIN_PASSWORD=<a long password> --sensitive --env <preview environment ID>
 npx gigadrive@latest deploy
 ```
 
-The console does the same without an ID: open the application's **Settings > Variables**, pick the
-environment, and tick **Secret**. Open the deployment URL, sign in, and upload a CSV.
+Open the deployment URL, sign in, and upload a CSV.
 [`samples/contacts.csv`](samples/contacts.csv) is a made-up file with 200 rows and a few problems
 to try it with.
 
@@ -66,7 +63,7 @@ set for the Production environment.
 
 | Variable                        | What it is for                                                                                                     | Created after the first deploy             |
 | ------------------------------- | ------------------------------------------------------------------------------------------------------------------ | ------------------------------------------ |
-| `ADMIN_PASSWORD`                | Password for the whole app. Without it, nobody can sign in. Changing it signs everyone out.                        | Yes, set it per environment as shown above |
+| `ADMIN_PASSWORD`                | Password for the whole app. Without it, nobody can sign in. Changing it signs everyone out.                        | Yes, set it per environment in the console |
 | `MAX_UPLOAD_MB`                 | Largest CSV a person can upload, in megabytes. Optional, defaults to `500`. See the memory note below.             | No, optional                               |
 | `GIGADRIVE_DATABASE_MAIN_URL`   | The `main` database. Injected by the platform; locally `file:local.db`.                                            | Set by the platform                        |
 | `GIGADRIVE_DATABASE_MAIN_TOKEN` | The token for that database. Injected by the platform; not needed for a local file.                                | Set by the platform                        |
@@ -78,10 +75,9 @@ set for the Production environment.
 | `PORT`                          | The port `pnpm start` listens on, `3000` by default. Ignored on Gigadrive Network.                                 | No, local only                             |
 
 **Memory.** The Function has 2048 MB. A job keeps every distinct email it has seen, to find
-duplicates, and writes the clean file and the error report to `/tmp`, which on Gigadrive Network is
-held in memory too. A 280 MB file of three million contacts needs a little under 1 GB in total, so
-the 500 MB default leaves room. Raise `memory` in `gigadrive.yaml` (up to 3009) before you raise
-`MAX_UPLOAD_MB` much further. The queue runs one job at a time (`concurrency: 1`) for the same
+duplicates, so its memory grows with the number of distinct emails in the file. It writes the clean
+file and the error report to the temporary directory (`/tmp`) and uploads them when it is done.
+Raise `memory` in `gigadrive.yaml` (up to 3009) before you raise `MAX_UPLOAD_MB` much further. The queue runs one job at a time (`concurrency: 1`) for the same
 reason; raise both together.
 
 ## Run it locally
@@ -127,6 +123,7 @@ src/csv/clean.ts               the streaming cleaner: parse, check, deduplicate,
 src/jobs/jobs.controller.ts    opens the upload session, confirms the upload and queues the job
 src/jobs/queue.controller.ts   the push consumer: verifies the delivery and runs the job
 src/jobs/processor.service.ts  one job: read the input, clean it into /tmp, upload the results
+src/not-found.filter.ts        the HTML page for a missing job or file
 src/jobs/jobs.store.ts         the SQL for the jobs table, including progress and attempts
 src/pages.controller.ts        sign-in, the jobs pages, downloads and deleting a job
 src/views/                     the HTML, rendered on the server
@@ -140,12 +137,14 @@ A job goes like this:
    `/api/jobs`. The server checks the size, picks the key `jobs/<id>/<file name>`, stores the job,
    and opens an upload session for exactly that key, size and digest.
 2. The browser sends the bytes to the session's signed URL with `tus-js-client`, in 16 MB chunks
-   with a progress bar. The upload has to finish within 15 minutes of the session opening.
+   with a progress bar. The upload has to finish within 15 minutes of the session opening; a job
+   whose upload did not finish by then shows as expired and can be deleted.
 3. The browser calls `/api/jobs/<id>/start`. The server reads the session back, confirms it
    completed, marks the job queued and sends `{ jobId }` to the `csv-jobs` queue, with the job ID as
    the deduplication key so a double click queues it once.
 4. The queue delivers the message to `/api/queues/csv-jobs`. The SDK's `handler` checks the
-   signature; the job then streams the input from the bucket and feeds it row by row through
+   signature; the job then streams the input from the bucket, through a signed URL that lasts until
+   the delivery's deadline, and feeds it row by row through
    `csv-parse`. Every couple of seconds it writes its progress to the database, which the jobs page
    polls.
 5. When the input is read, the job uploads the clean file and the error report next to it and
@@ -157,7 +156,9 @@ header row, and headers are matched loosely, so `E-mail` becomes `email` and `Su
 and companies have their whitespace collapsed, phone numbers lose their separators and must have 7
 to 15 digits, and countries must be two-letter codes. A row whose email appeared earlier in the file
 is a duplicate. Other columns are kept, trimmed. Each rejected row goes to the error report with its
-line number, its problems and its original values, so it can be fixed and imported again.
+line number, its problems and its original values, so it can be fixed and imported again. In both
+files, a value that a spreadsheet would run as a formula (one starting with `=`, `+`, `-`, `@`, a
+tab or a carriage return) gets a leading `'`; valid phone numbers such as `+4930...` stay as they are.
 
 Each delivery claims the job with a new attempt number, and every progress write checks that the
 job still belongs to that attempt. Deleting a running job therefore stops it within a few seconds,

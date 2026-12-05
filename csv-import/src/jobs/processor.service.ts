@@ -19,10 +19,12 @@ const SAFETY_MARGIN_MS = 10 * 60_000;
 /** Write progress to the database at most this often. */
 const PROGRESS_INTERVAL_MS = 2_000;
 
+/** A signed URL lasts at most one day. */
+const MAX_URL_SECONDS = 86_400;
+
 /**
  * Runs one job: streams the upload out of the bucket, cleans it row by row into two files under
- * /tmp, and uploads both next to the input. /tmp is memory on Gigadrive Network, so the files
- * count against the Function's memory while the job runs, and they are removed afterwards.
+ * the temporary directory, and uploads both next to the input. The files are removed afterwards.
  */
 @Injectable()
 export class ProcessorService {
@@ -50,9 +52,13 @@ export class ProcessorService {
       const input = await files.objects.getByKey(BUCKET, job.inputKey, inEnvironment());
       if (!input) throw new JobFailed('The uploaded file is no longer in the bucket.');
 
-      // A signed URL is only checked when the download starts, so it can be short-lived even
-      // for a download that takes hours.
-      const access = await files.objects.getAccessUrl(BUCKET, input.id, { expiresInSeconds: 300, ...inEnvironment() });
+      // The URL stays valid until the run's own deadline (eight hours locally), so the download
+      // never outlives it.
+      const runSeconds = Math.ceil(((deadline ?? Date.now() + 8 * 3_600_000) - Date.now()) / 1000);
+      const access = await files.objects.getAccessUrl(BUCKET, input.id, {
+        expiresInSeconds: Math.min(MAX_URL_SECONDS, Math.max(60, runSeconds)),
+        ...inEnvironment(),
+      });
       const response = await fetch(access.url);
       if (!response.ok || !response.body) throw new Error(`Reading the upload answered HTTP ${response.status}`);
 

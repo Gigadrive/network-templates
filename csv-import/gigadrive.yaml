@@ -24,7 +24,7 @@ functions:
   # restated in full next to the longer max_duration a job needs.
   dist/main.js:
     runtime: node-22
-    # The duplicate check and the result files in /tmp live in memory.
+    # The duplicate check keeps every distinct email in memory.
     memory: 2048
     max_duration: 28800
     # Stylesheet and browser bundle, served under /assets.

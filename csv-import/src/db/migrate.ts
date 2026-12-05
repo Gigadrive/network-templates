@@ -12,6 +12,7 @@ const statements = [
     status TEXT NOT NULL,
     input_key TEXT NOT NULL,
     upload_session_id TEXT,
+    upload_expires_at INTEGER,
     attempt INTEGER NOT NULL DEFAULT 0,
     created_at INTEGER NOT NULL,
     queued_at INTEGER,
@@ -36,5 +37,10 @@ const statements = [
 ];
 
 await db.batch(statements, 'write');
+// A table created by an earlier version of this template lacks the upload expiry.
+const columns = await db.execute('PRAGMA table_info(jobs)');
+if (!columns.rows.some((row) => row.name === 'upload_expires_at')) {
+  await db.execute('ALTER TABLE jobs ADD COLUMN upload_expires_at INTEGER');
+}
 console.log(`Database ready (${statements.length} statements applied)`);
 db.close();

@@ -65,7 +65,7 @@ export class PagesController {
   @Header('cache-control', 'no-store')
   async job(@Param('id') id: string, @Res() res: Response): Promise<void> {
     const job = JOB_ID.test(id) ? await this.jobs.get(id) : null;
-    if (!job) throw new NotFoundException('No such job.');
+    if (!job) throw new NotFoundException('This job does not exist. It may have been deleted.');
     res.type('html').send(jobPage(job));
   }
 
@@ -81,11 +81,11 @@ export class PagesController {
     const job = JOB_ID.test(id) ? await this.jobs.get(id) : null;
     const key =
       kind === 'cleaned' ? job?.cleanedKey : kind === 'errors' ? job?.errorsKey : kind === 'original' ? job?.inputKey : null;
-    if (!job || !key) throw new NotFoundException('No such file.');
+    if (!job || !key) throw new NotFoundException('This job has no such file.');
 
     const files = gigadrive().storage;
     const object = await files.objects.getByKey(BUCKET, key, inEnvironment());
-    if (!object) throw new NotFoundException('The file is no longer stored.');
+    if (!object) throw new NotFoundException('The file is no longer stored. Delete the job and import it again.');
     const access = await files.objects.getAccessUrl(BUCKET, object.id, { expiresInSeconds: 60, ...inEnvironment() });
     res.redirect(302, access.url);
   }
@@ -103,10 +103,10 @@ export class PagesController {
     if (!job) return;
     await this.jobs.delete(job.id);
 
-    const files = gigadrive().storage;
     for (const key of [job.inputKey, job.cleanedKey, job.errorsKey]) {
       if (!key) continue;
       try {
+        const files = gigadrive().storage;
         const object = await files.objects.getByKey(BUCKET, key, inEnvironment());
         if (object) await files.objects.delete(BUCKET, object.id, inEnvironment());
       } catch (error) {

@@ -69,6 +69,19 @@ export async function cleanCsv(
 
   // Rows the parser could not read at all, such as a stray quote. They go to the error report.
   const skipped: { line: number; message: string; raw: string }[] = [];
+  // csv-parse can report one broken row more than once: again on the same line, or once more when
+  // it gives up on the quote, with the raw text grown from the same start. Those are one row.
+  const onSkip = (error: CsvError | undefined, raw: string | undefined) => {
+    const line = Number(error?.lines ?? 0);
+    const text = raw ?? '';
+    const last = skipped.at(-1);
+    if (last && (last.line === line || (text.length > last.raw.length && text.startsWith(last.raw)))) {
+      if (text.length > last.raw.length) last.raw = text;
+      return undefined;
+    }
+    skipped.push({ line, message: error?.message ?? 'unreadable', raw: text });
+    return undefined;
+  };
   const source = Readable.from(bytes());
   const parser = source.pipe(
     parse({
@@ -80,10 +93,7 @@ export async function cleanCsv(
       skip_empty_lines: true,
       skip_records_with_error: true,
       max_record_size: 1_000_000,
-      on_skip: (error: CsvError | undefined, raw: string | undefined) => {
-        skipped.push({ line: Number(error?.lines ?? 0), message: error?.message ?? 'unreadable', raw: raw ?? '' });
-        return undefined;
-      },
+      on_skip: onSkip,
     })
   );
 
@@ -92,14 +102,23 @@ export async function cleanCsv(
   let emailIndex = -1;
   const seen = new Map<string, number>();
 
-  const write = async (stream: Writable, fields: readonly string[]) => {
-    if (!stream.write(fields.map(quote).join(',') + '\r\n')) await once(stream, 'drain');
+  /** `keep` marks the cells that are known to be safe and go out exactly as they are. */
+  const write = async (stream: Writable, fields: readonly string[], keep?: (index: number) => boolean) => {
+    const line = fields.map((field, index) => quote(keep?.(index) ? field : defuse(field))).join(',');
+    if (!stream.write(line + '\r\n')) await once(stream, 'drain');
   };
+  // A raw phone number such as +49 30 1234567 stays as it is in the report, so the row can be
+  // fixed and imported again; the two leading cells (line and problem) are the app's own text.
   const reject = async (line: number, reasons: string, fields: readonly string[]) => {
-    await write(errors, [String(line), reasons, ...fields]);
+    const phoneIndex = mapping.find((column) => column.output === 'phone')?.index;
+    await write(errors, [String(line), reasons, ...fields], (index) =>
+      index < 2 ? true : index - 2 === phoneIndex && 'value' in CHECKS.phone(fields[index - 2] ?? '')
+    );
   };
-  const flushSkipped = async () => {
-    for (const row of skipped.splice(0)) {
+  /** Writes the unreadable rows that came before `beforeLine` (or all of them) to the report. */
+  const flushSkipped = async (beforeLine = Infinity) => {
+    while (skipped.length > 0 && skipped[0]!.line < beforeLine) {
+      const row = skipped.shift()!;
       progress.rowsRead++;
       progress.rowsInvalid++;
       count(PROBLEMS.unreadable);
@@ -116,9 +135,9 @@ export async function cleanCsv(
         await write(errors, ['line', 'problem', ...header]);
         continue;
       }
-      await flushSkipped();
-      progress.rowsRead++;
       const line = info.lines;
+      await flushSkipped(line);
+      progress.rowsRead++;
 
       if (record.length !== header.length) {
         progress.rowsInvalid++;
@@ -155,7 +174,8 @@ export async function cleanCsv(
           } else {
             seen.set(email, line);
             progress.rowsValid++;
-            await write(cleaned, values);
+            // Phone numbers passed their check, so they are digits with at most a leading +.
+            await write(cleaned, values, (index) => mapping[index]!.output === 'phone');
           }
         }
       }
@@ -232,6 +252,15 @@ function sniffDelimiter(chunk: Buffer): string {
   let best = ',';
   for (const [candidate, found] of counts) if (found > counts.get(best)!) best = candidate;
   return best;
+}
+
+/**
+ * A spreadsheet reads a cell that starts with =, +, -, @, a tab or a carriage return as a formula,
+ * so an uploaded value like =HYPERLINK(...) would run when someone opens the result. A leading '
+ * makes it plain text.
+ */
+function defuse(value: string): string {
+  return /^[=+\-@\t\r]/.test(value) ? `'${value}` : value;
 }
 
 function quote(value: string): string {
