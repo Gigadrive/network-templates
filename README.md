@@ -27,6 +27,7 @@ to Production. Each template's README lists the environment variables and keys i
 | [File drop](file-drop) | SvelteKit | Browser uploads to a private bucket, expiring share links |
 | [AI chat](ai-chat) | Nuxt | Streaming answers from the AI Gateway, a monthly token allowance, SQLite |
 | [Code runner](code-runner) | NestJS | One microVM per run with no internet access, streamed output |
+| [Research agent](research-agent) | Next.js | Workflow SDK steps on queues, the AI Gateway, microVMs for tools |
 | [Photo portfolio](photo-portfolio) | Next.js | Image resizing on the CDN |
 | [Uptime monitor](uptime-monitor) | SvelteKit | Scheduled queue messages, SQLite, a public status page |
 | [CSV import](csv-import) | NestJS | Resumable uploads to a bucket, a long-running queue consumer |
