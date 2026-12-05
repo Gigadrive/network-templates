@@ -62,6 +62,23 @@ first run, and deploys it to the Preview environment. To run it in Production on
 put the template's directory in a repository of your own and import it in the console
 (Import from Git): pushes to `main` then deploy to Production and other branches to Preview.
 
+## Sign-in and cookies
+
+Most templates sit behind a password set in an environment variable. Every app on
+`*.gigadrive.app` shares that parent domain, so another app there counts as the same site and
+`SameSite=Lax` alone does not stop it from sending requests with your cookie. Each template that
+signs people in therefore:
+
+- refuses state-changing requests whose `Sec-Fetch-Site` header is present and not `same-origin`,
+  or whose `Origin` names another host (a framework's own origin check, such as SvelteKit's or
+  Laravel's CSRF protection, counts);
+- reads JSON bodies only from requests sent as `application/json`;
+- names its session cookie with the `__Host-` prefix when served over HTTPS (`Secure`, `Path=/`, no
+  `Domain`);
+- puts an issue time in the session and refuses old sessions on the server, so a copied cookie does
+  not work forever, and says in the README that changing the password signs everyone out;
+- answers a wrong password after a short delay, and compares secrets in constant time.
+
 ## Look and feel
 
 Each app has a finished, quiet interface: a neutral light background, one accent colour, readable
