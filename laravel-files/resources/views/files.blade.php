@@ -46,7 +46,8 @@
                             <option value="{{ $days }}" @selected($days === $defaultRetention)>{{ $days }} {{ Str::plural('day', $days) }}</option>
                         @endforeach
                     </select>
-                    <button class="primary" type="submit">Upload</button>
+                    {{-- app.js enables it: without the script the form would only send the file name. --}}
+                    <button class="primary" type="submit" disabled>Upload</button>
                 </div>
                 <ul class="progress" aria-live="polite"></ul>
             </form>
@@ -75,7 +76,13 @@
                         @foreach ($files as ['file' => $file, 'shareUrl' => $shareUrl])
                             @php($expired = $file->isExpired(now()->toImmutable()))
                             <tr>
-                                <td class="name"><a href="{{ $shareUrl }}">{{ $file->name }}</a></td>
+                                <td class="name">
+                                    @if ($expired)
+                                        {{ $file->name }}
+                                    @else
+                                        <a href="{{ $shareUrl }}">{{ $file->name }}</a>
+                                    @endif
+                                </td>
                                 <td class="num">{{ \App\Files\StoredFile::humanSize($file->size) }}</td>
                                 <td class="muted" title="{{ $file->uploadedAt?->format('j M Y, H:i') }} UTC">{{ $file->uploadedAt === null ? '' : ($file->uploadedAt->diffInSeconds(now()) < 60 ? 'Just now' : $file->uploadedAt->diffForHumans()) }}</td>
                                 <td title="After {{ $file->expiresAt->format('j M Y, H:i') }} UTC">
@@ -87,7 +94,9 @@
                                 </td>
                                 <td>
                                     <div class="actions">
-                                        <button type="button" class="copy" data-url="{{ $shareUrl }}">Copy link</button>
+                                        @unless ($expired)
+                                            <button type="button" class="copy" data-url="{{ $shareUrl }}">Copy link</button>
+                                        @endunless
                                         <form method="post" action="{{ route('files.destroy', $file->routeParameters()) }}" data-confirm="Delete {{ $file->name }}?">
                                             @csrf
                                             @method('DELETE')

@@ -17,10 +17,11 @@ Route::middleware('password')->group(function () use ($file) {
     Route::delete('/files/{stamp}/{id}/{name}', [FileController::class, 'destroy'])->where($file)->name('files.destroy');
 });
 
-// Share links: open to anyone with a valid signature, until the file's retention ends.
+// Share links: open to anyone with a valid signature, until the file's retention ends. The
+// signature leaves out the host, so a link works on any address of this environment.
 Route::get('/f/{stamp}/{id}/{name}', [FileController::class, 'download'])
     ->where($file)
-    ->middleware('signed')
+    ->middleware('signed:relative')
     ->name('files.download');
 
 // The cleanup queue's push consumer. Exempt from CSRF in bootstrap/app.php; it checks the queue

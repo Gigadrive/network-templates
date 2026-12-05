@@ -52,7 +52,15 @@ if (form) {
     return body;
   };
 
-  // One tus PATCH per chunk, each starting at the offset the previous one reached.
+  // A failed request worth trying again: the connection dropped, the server had a moment, or
+  // the offset we sent no longer matches the one File Storage holds.
+  const failure = (status) => {
+    const error = new Error(status === 0 ? 'The upload was interrupted' : `File Storage answered ${status}`);
+    error.retryable = status === 0 || status === 409 || status === 423 || status === 429 || status >= 500;
+    return error;
+  };
+
+  // One tus PATCH per chunk. File Storage answers with the offset it now holds.
   const patch = (url, chunk, offset, onProgress) =>
     new Promise((resolve, reject) => {
       const request = new XMLHttpRequest();
@@ -63,16 +71,54 @@ if (form) {
       request.upload.onprogress = (event) => event.lengthComputable && onProgress(event.loaded);
       request.onload = () =>
         request.status === 204 || request.status === 200
-          ? resolve()
-          : reject(new Error(`File Storage answered ${request.status}`));
-      request.onerror = () => reject(new Error('The upload was interrupted'));
+          ? resolve(Number(request.getResponseHeader('Upload-Offset') ?? offset + chunk.size))
+          : reject(failure(request.status));
+      request.onerror = () => reject(failure(0));
       request.send(chunk);
     });
 
-  const send = async (file, url, onProgress) => {
-    for (let offset = 0; offset < file.size; offset += CHUNK_BYTES) {
-      const chunk = file.slice(offset, offset + CHUNK_BYTES);
-      await patch(url, chunk, offset, (sent) => onProgress((offset + sent) / file.size));
+  // A tus HEAD: how many bytes File Storage holds. It counts only whole chunks it has stored.
+  const storedOffset = (url) =>
+    new Promise((resolve, reject) => {
+      const request = new XMLHttpRequest();
+      request.open('HEAD', url);
+      request.setRequestHeader('Tus-Resumable', '1.0.0');
+      request.onload = () => {
+        const offset = request.getResponseHeader('Upload-Offset');
+        request.status >= 200 && request.status < 300 && offset !== null
+          ? resolve(Number(offset))
+          : reject(failure(request.status));
+      };
+      request.onerror = () => reject(failure(0));
+      request.send();
+    });
+
+  const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+  // Waits before each new try of a chunk that failed. After the last one the upload gives up.
+  const RETRY_DELAYS = [1000, 3000, 5000, 10000, 20000];
+
+  // Sends the file chunk by chunk. After a failure it asks File Storage for its offset and
+  // carries on from there, so a dropped connection costs at most the chunk in flight.
+  const send = async (file, url, onProgress, onState) => {
+    let offset = 0;
+    let failures = 0;
+    while (offset < file.size) {
+      const start = offset;
+      try {
+        offset = await patch(url, file.slice(start, start + CHUNK_BYTES), start, (sent) =>
+          onProgress((start + sent) / file.size),
+        );
+        if (!(offset > start)) throw new Error('File Storage did not take the chunk');
+        if (failures > 0) onState('Uploading');
+        failures = 0;
+      } catch (error) {
+        failures++;
+        if (!error.retryable || failures > RETRY_DELAYS.length) throw error;
+        onState(`${error.message}. Trying again (${failures} of ${RETRY_DELAYS.length})`);
+        await wait(RETRY_DELAYS[failures - 1]);
+        offset = await storedOffset(url).catch(() => start);
+      }
     }
   };
 
@@ -95,7 +141,7 @@ if (form) {
         view.state('Preparing');
         const upload = await openSession(file, digest, retention);
         view.state('Uploading');
-        await send(file, upload.url, view.bar);
+        await send(file, upload.url, view.bar, view.state);
         view.bar(1);
         view.state('Done');
         uploaded++;
@@ -112,6 +158,9 @@ if (form) {
       input.value = '';
     }
   };
+
+  // The button stays disabled in the HTML until this script is running.
+  submit.disabled = false;
 
   form.addEventListener('submit', (event) => {
     event.preventDefault();

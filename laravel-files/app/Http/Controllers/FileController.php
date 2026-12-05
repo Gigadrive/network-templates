@@ -56,8 +56,8 @@ class FileController
         $input = $request->validate([
             'name' => ['required', 'string', 'max:255'],
             'size' => ['required', 'integer', 'min:1', 'max:'.config('files.max_upload_bytes')],
-            'sha256' => ['required', 'string', 'regex:/^[0-9a-f]{64}$/'],
-            'type' => ['nullable', 'string', 'max:127', 'regex:#^[\w.+-]+/[\w.+-]+$#'],
+            'sha256' => ['required', 'string', 'regex:/^[0-9a-f]{64}\z/'],
+            'type' => ['nullable', 'string', 'max:127', 'regex:#^[\w.+-]+/[\w.+-]+\z#'],
             'retention' => ['required', 'integer', Rule::in(config('files.retention_days'))],
         ], [
             'size.max' => 'Files can be up to '.StoredFile::humanSize(config('files.max_upload_bytes')).'.',
@@ -125,9 +125,15 @@ class FileController
         return back()->with('status', $file->name.' was deleted.');
     }
 
-    /** A link anyone can open until the file's retention ends. */
+    /**
+     * A link anyone can open until the file's retention ends. The signature covers the path and the
+     * query but not the host, so the link works on every address of this environment, and it
+     * starts with SHARE_BASE_URL when that is set.
+     */
     private static function shareUrl(StoredFile $file): string
     {
-        return URL::temporarySignedRoute('files.download', $file->expiresAt, $file->routeParameters());
+        $path = URL::temporarySignedRoute('files.download', $file->expiresAt, $file->routeParameters(), absolute: false);
+
+        return (config('files.share_base_url') ?: request()->root()).$path;
     }
 }

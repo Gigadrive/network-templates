@@ -24,6 +24,9 @@ final class FileStore
     /** Deletes sent at once during the clean-up. */
     private const DELETE_CONCURRENCY = 10;
 
+    /** During a clean-up run, the moment by which every request must have finished. */
+    private ?float $finishBy = null;
+
     /** The variables the API client needs that are not set. Empty inside a deployed Function. */
     public function missingSettings(): array
     {
@@ -113,40 +116,49 @@ final class FileStore
     }
 
     /**
-     * Deletes files whose retention has ended until the deadline passes.
+     * Deletes files whose retention has ended, ten at a time.
      *
      * The API lists keys in byte order, and every key starts with its expiry, so the expired files
-     * come first: the walk stops at the first file that is still within its retention.
+     * come first: the walk stops at the first file that is still within its retention. No batch
+     * starts after $stopAfter, and every request, a batch's deletes included, gives up at $finishBy.
      *
      * @return array{deleted: int, done: bool}
      */
-    public function deleteExpired(CarbonImmutable $now, float $deadline): array
+    public function deleteExpired(CarbonImmutable $now, float $stopAfter, float $finishBy): array
     {
+        $this->finishBy = $finishBy;
         $deleted = 0;
         $batch = [];
 
-        foreach ($this->objects() as $object) {
-            $file = StoredFile::fromObject($object);
-            if ($file === null) {
-                continue;
-            }
-            if (! $file->isExpired($now)) {
-                break;
-            }
+        try {
+            foreach ($this->objects() as $object) {
+                $file = StoredFile::fromObject($object);
+                if ($file === null) {
+                    continue;
+                }
+                if (! $file->isExpired($now)) {
+                    break;
+                }
 
-            $batch[] = $file;
-            if (count($batch) === self::DELETE_CONCURRENCY) {
-                $deleted += $this->deleteBatch($batch);
-                $batch = [];
-                if (microtime(true) >= $deadline) {
-                    return ['deleted' => $deleted, 'done' => false];
+                $batch[] = $file;
+                if (count($batch) === self::DELETE_CONCURRENCY) {
+                    if (microtime(true) >= $stopAfter) {
+                        return ['deleted' => $deleted, 'done' => false];
+                    }
+                    $deleted += $this->deleteBatch($batch);
+                    $batch = [];
                 }
             }
+
+            if ($batch !== [] && microtime(true) >= $stopAfter) {
+                return ['deleted' => $deleted, 'done' => false];
+            }
+            $deleted += $this->deleteBatch($batch);
+
+            return ['deleted' => $deleted, 'done' => true];
+        } finally {
+            $this->finishBy = null;
         }
-
-        $deleted += $this->deleteBatch($batch);
-
-        return ['deleted' => $deleted, 'done' => true];
     }
 
     /** @param list<StoredFile> $files */
@@ -226,8 +238,8 @@ final class FileStore
             ->baseUrl(config('files.storage.api'))
             ->withToken($token)
             ->acceptJson()
-            ->connectTimeout(5)
-            ->timeout(15)
+            ->connectTimeout($this->seconds(5))
+            ->timeout($this->seconds(15))
             ->withQueryParameters(filled($environment) ? ['environment' => $environment] : []);
     }
 
@@ -247,8 +259,8 @@ final class FileStore
         $response = Http::asForm()
             ->withBasicAuth($clientId, (string) config('files.storage.client_secret'))
             ->acceptJson()
-            ->connectTimeout(5)
-            ->timeout(10)
+            ->connectTimeout($this->seconds(5))
+            ->timeout($this->seconds(10))
             ->post(config('files.storage.api').'/oauth2/token', ['grant_type' => 'client_credentials']);
 
         $token = $response->json('access_token');
@@ -259,6 +271,16 @@ final class FileStore
         Cache::put($cacheKey, $token, max(30, (int) $response->json('expires_in', 300) - 60));
 
         return $token;
+    }
+
+    /** A request's time limit, cut down to what is left of the clean-up's time. */
+    private function seconds(float $limit): float
+    {
+        if ($this->finishBy === null) {
+            return $limit;
+        }
+
+        return max(0.5, min($limit, $this->finishBy - microtime(true)));
     }
 
     private function bucketPath(string $path): string

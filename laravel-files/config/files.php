@@ -30,8 +30,14 @@ return [
     'default_retention_days' => 7,
 
     // The largest file the app opens an upload session for. The session declares the exact size,
-    // and File Storage refuses any byte past it. The browser reads the whole file once to compute
-    // its SHA-256, so keep this within what a browser tab holds in memory.
-    'max_upload_bytes' => 500 * 1024 * 1024,
+    // and File Storage refuses any byte past it. A session lasts 15 minutes, so 200 MB needs an
+    // upload speed of about 2 Mbit/s; the browser also reads the whole file into memory once to
+    // compute its SHA-256. Raise it only as far as your uploaders' connections allow.
+    'max_upload_bytes' => 200 * 1024 * 1024,
+
+    // The address share links start with, such as https://files.example.com. Unset, a link starts
+    // with the address the page was opened on, which on a deployment's own hostname lasts only as
+    // long as that deployment.
+    'share_base_url' => rtrim((string) env('SHARE_BASE_URL'), '/'),
 
 ];

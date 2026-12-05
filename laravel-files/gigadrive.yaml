@@ -6,7 +6,7 @@ version: 4
 services:
   storage:
     buckets:
-      # Every uploaded file. The app reads its slug from GIGADRIVE_STORAGE_FILES_SLUG.
+      # Every uploaded file. The app addresses it by this name through File Storage's REST API.
       files: ~
 
   queues:

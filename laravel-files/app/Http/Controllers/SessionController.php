@@ -20,8 +20,9 @@ class SessionController
             return back()->withErrors(['password' => 'Set FILES_PASSWORD for this environment first.']);
         }
 
-        // Five tries a minute per address. The counter lives in the file cache of one copy of the
-        // Function, which is enough to slow down guessing.
+        // Five tries a minute per address. The counter lives in the file cache of the copy of the
+        // Function that answers, and each running copy counts on its own, which still slows down
+        // guessing a long password.
         $throttleKey = 'sign-in:'.$request->ip();
         if (RateLimiter::tooManyAttempts($throttleKey, 5)) {
             $seconds = RateLimiter::availableIn($throttleKey);
@@ -39,7 +40,8 @@ class SessionController
         }
 
         RateLimiter::clear($throttleKey);
-        $request->session()->regenerate();
+        // A new session ID, and the cookie that held the old session's data is removed.
+        $request->session()->regenerate(destroy: true);
         $request->session()->put([
             'signed_in_with' => RequirePassword::fingerprint($password),
             'signed_in_at' => time(),

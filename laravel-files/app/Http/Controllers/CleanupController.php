@@ -16,10 +16,13 @@ use Illuminate\Support\Facades\Log;
 class CleanupController
 {
     /**
-     * Seconds one delivery spends deleting. The queue's visibility timeout is 25 seconds and the
-     * Function stops at 30, so a run stops well before either and asks for the rest to come back.
+     * The queue must hear back within 24 seconds (its 25-second visibility timeout minus one), and
+     * the Function stops at 30. A run starts no batch of deletes after 15 seconds, and every request
+     * it sends gives up at 22, so it answers in time and asks for the rest to come back.
      */
-    private const TIME_BUDGET_SECONDS = 15;
+    private const STOP_AFTER_SECONDS = 15;
+
+    private const FINISH_BY_SECONDS = 22;
 
     public function __invoke(Request $request, FileStore $store)
     {
@@ -28,7 +31,11 @@ class CleanupController
         }
 
         $started = microtime(true);
-        $result = $store->deleteExpired(CarbonImmutable::now(), $started + self::TIME_BUDGET_SECONDS);
+        $result = $store->deleteExpired(
+            CarbonImmutable::now(),
+            $started + self::STOP_AFTER_SECONDS,
+            $started + self::FINISH_BY_SECONDS,
+        );
 
         Log::info('Clean-up deleted expired files', [
             'deleted' => $result['deleted'],
