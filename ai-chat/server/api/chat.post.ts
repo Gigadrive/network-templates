@@ -4,16 +4,19 @@ import { ApiError, AuthenticationError, type ChatCompletionChunk, type ChatCompl
 import { and, desc, eq } from 'drizzle-orm';
 
 import { db, schema } from '../db';
-import { getAllowance, recordUsage } from '../utils/allowance';
+import { getAllowance, reserveTokens, settleTokens } from '../utils/allowance';
 import { requireUser } from '../utils/auth';
 import { availableModels } from '../utils/config';
-import { gateway } from '../utils/gateway';
+import { gateway, withAbortSignal } from '../utils/gateway';
 
 const MAX_MESSAGE_CHARS = 8000;
 const HISTORY_MESSAGES = 20;
 const MAX_ANSWER_TOKENS = 2048;
-// Ends the answer from our side shortly before gigadrive.yaml's max_duration of 300 seconds,
-// so the client gets a clear message instead of a stream that stops mid-sentence.
+// Below this many tokens left, an answer would be cut off almost at once, so the request is refused.
+const MIN_ANSWER_TOKENS = 64;
+// Ends the request from our side, counted from its start, shortly before gigadrive.yaml's
+// max_duration of 300 seconds, so the client gets a clear message instead of a stream that stops
+// mid-sentence.
 const STREAM_DEADLINE_MS = 280_000;
 const SYSTEM_PROMPT = 'You are a helpful assistant in a team chat app. Be concise. Use Markdown where it helps.';
 
@@ -22,6 +25,7 @@ const SYSTEM_PROMPT = 'You are a helpful assistant in a team chat app. Be concis
  * `start`, then `delta` events with text, then `done` (or `error`) with the new allowance.
  */
 export default defineEventHandler(async (event) => {
+  const startedAt = Date.now();
   const user = await requireUser(event);
   const body = await readBody<unknown>(event);
   const { message, model, conversationId } = (typeof body === 'object' && body !== null ? body : {}) as Record<
@@ -49,21 +53,6 @@ export default defineEventHandler(async (event) => {
     });
   }
 
-  // The per-user cap. The gateway's own budget caps the whole app; it cannot tell chat users apart.
-  const allowance = await getAllowance(user.id);
-  const remaining = allowance.limit - allowance.used;
-  if (remaining <= 0) {
-    const resets = new Date(allowance.resetsAt).toLocaleDateString('en-GB', {
-      day: 'numeric',
-      month: 'long',
-      timeZone: 'UTC',
-    });
-    throw createError({
-      statusCode: 429,
-      statusMessage: `You have used your ${allowance.limit.toLocaleString('en-US')} tokens for this month. Your allowance resets on ${resets}.`,
-    });
-  }
-
   let history: ChatCompletionMessage[] = [];
   if (conversationId) {
     const [conversation] = await db
@@ -86,45 +75,105 @@ export default defineEventHandler(async (event) => {
     ...history,
     { role: 'user', content: text },
   ];
-  // Stop reading from the gateway when the browser goes away. The gateway then records the
-  // request as cancelled, and the tokens generated so far still count below.
+
+  // The per-user cap. The gateway's own budget caps the whole app; it cannot tell chat users
+  // apart. Before calling the model, reserve the prompt plus the longest answer allowed, in one
+  // statement that fails when the month's total would pass the allowance. Parallel requests
+  // from one user therefore cannot pass the cap together.
+  const promptTokens = estimatePromptTokens(prompt);
+  const allowance = await getAllowance(user.id);
+  const maxTokens = Math.min(MAX_ANSWER_TOKENS, allowance.limit - allowance.used - promptTokens);
+  const reserved = promptTokens + maxTokens;
+  if (maxTokens < MIN_ANSWER_TOKENS || !(await reserveTokens(user.id, allowance.month, reserved, allowance.limit))) {
+    const resets = new Date(allowance.resetsAt).toLocaleDateString('en-GB', {
+      day: 'numeric',
+      month: 'long',
+      timeZone: 'UTC',
+    });
+    throw createError({
+      statusCode: 429,
+      statusMessage:
+        allowance.used >= allowance.limit
+          ? `You have used your ${allowance.limit.toLocaleString('en-US')} tokens for this month. Your allowance resets on ${resets}.`
+          : `Not enough of your monthly allowance is left for this message. Start a new conversation for a shorter prompt, or wait until ${resets}.`,
+    });
+  }
+
+  let settled = false;
+  const settle = async (used: number) => {
+    if (settled) return;
+    settled = true;
+    clearTimeout(deadline);
+    try {
+      await settleTokens(user.id, allowance.month, reserved, used);
+    } catch (error) {
+      console.error('Could not settle the token reservation:', error);
+    }
+  };
+
+  // One abort signal ends the gateway request: when the deadline passes, counted from the start
+  // of this request, or when the browser goes away.
+  const abort = new AbortController();
+  let timedOut = false;
+  const deadline = setTimeout(() => {
+    timedOut = true;
+    abort.abort();
+  }, STREAM_DEADLINE_MS - (Date.now() - startedAt));
   let clientGone = false;
   event.node.res.on('close', () => {
-    if (!event.node.res.writableFinished) clientGone = true;
+    if (!event.node.res.writableFinished) {
+      clientGone = true;
+      abort.abort();
+    }
   });
 
-  const stream = client.aiGateway.chatCompletionsStream({
-    model,
-    messages: prompt,
-    max_tokens: Math.min(MAX_ANSWER_TOKENS, remaining),
-    stream_options: { include_usage: true },
-    // Shows up as callerEndUserId in the gateway's request logs.
-    user: `chat-user-${user.id}`,
-  });
+  const stream = withAbortSignal(abort.signal, () =>
+    client.aiGateway.chatCompletionsStream({
+      model,
+      messages: prompt,
+      max_tokens: maxTokens,
+      stream_options: { include_usage: true },
+      // Shows up as callerEndUserId in the gateway's request logs.
+      user: `chat-user-${user.id}`,
+    })
+  );
 
   // Wait for the first chunk before answering, so a refused request (an exhausted budget, an
   // unknown model, an expired key) becomes a real HTTP error rather than a broken stream.
   let first: IteratorResult<ChatCompletionChunk>;
   try {
-    first = await stream.next();
+    first = await withAbortSignal(abort.signal, () => stream.next());
   } catch (error) {
+    // A refusal costs nothing. An abort may come after the provider has read the prompt, and the
+    // gateway bills a cancelled request for what it used, so count the prompt then.
+    await settle(abort.signal.aborted ? promptTokens : 0);
+    if (timedOut) throw createError({ statusCode: 504, statusMessage: 'The model took too long to start answering.' });
     const failure = describeGatewayError(error, model);
-    console.error('AI Gateway refused the request:', error);
+    if (!clientGone) console.error('AI Gateway refused the request:', error);
     throw createError({ statusCode: failure.status, statusMessage: failure.message });
   }
 
   const now = new Date();
   const id = conversationId ?? randomUUID();
   const title = text.length > 60 ? `${text.slice(0, 57).trimEnd()}...` : text;
-  if (conversationId) {
-    await db
-      .update(schema.conversations)
-      .set({ model, updatedAt: now })
-      .where(eq(schema.conversations.id, conversationId));
-  } else {
-    await db.insert(schema.conversations).values({ id, userId: user.id, title, model, createdAt: now, updatedAt: now });
+  try {
+    if (conversationId) {
+      await db
+        .update(schema.conversations)
+        .set({ model, updatedAt: now })
+        .where(eq(schema.conversations.id, conversationId));
+    } else {
+      await db
+        .insert(schema.conversations)
+        .values({ id, userId: user.id, title, model, createdAt: now, updatedAt: now });
+    }
+    await db.insert(schema.messages).values({ conversationId: id, role: 'user', content: text, createdAt: now });
+  } catch (error) {
+    abort.abort();
+    await stream.return(undefined).catch(() => undefined);
+    await settle(promptTokens);
+    throw error;
   }
-  await db.insert(schema.messages).values({ conversationId: id, role: 'user', content: text, createdAt: now });
 
   setResponseHeader(event, 'content-type', 'application/x-ndjson; charset=utf-8');
   setResponseHeader(event, 'cache-control', 'no-store');
@@ -140,7 +189,6 @@ export default defineEventHandler(async (event) => {
       let answer = '';
       let reportedTokens: number | undefined;
       let failure: string | undefined;
-      const startedAt = Date.now();
       try {
         let result = first;
         while (!result.done) {
@@ -150,34 +198,32 @@ export default defineEventHandler(async (event) => {
             send({ type: 'delta', text: delta });
           }
           reportedTokens = readUsage(result.value) ?? reportedTokens;
-          if (clientGone) break;
-          if (Date.now() - startedAt > STREAM_DEADLINE_MS) {
-            failure = 'The answer took too long and was cut off.';
-            break;
-          }
           result = await stream.next();
         }
       } catch (error) {
-        failure = describeGatewayError(error, model).message;
-        console.error('AI Gateway stream failed:', error);
+        if (timedOut) failure = 'The answer took too long and was cut off.';
+        else if (!clientGone) {
+          failure = describeGatewayError(error, model).message;
+          console.error('AI Gateway stream failed:', error);
+        }
       } finally {
         await stream.return(undefined).catch(() => undefined);
       }
 
       // Count what the gateway reported. Without a usage chunk (a cancelled or failed stream),
-      // estimate about four characters per token, so stopping early never skips the cap.
-      const tokens = reportedTokens ?? (answer ? estimateTokens(prompt, answer) : 0);
+      // estimate the prompt and the text received, so stopping early never skips the cap.
+      const tokens = reportedTokens ?? promptTokens + estimateTextTokens(answer);
       try {
         if (answer) {
           await db
             .insert(schema.messages)
             .values({ conversationId: id, role: 'assistant', content: answer, model, tokens, createdAt: new Date() });
         }
-        if (tokens > 0) await recordUsage(user.id, tokens);
       } catch (error) {
         console.error('Could not save the answer:', error);
         failure ??= 'The answer could not be saved.';
       }
+      await settle(tokens);
 
       if (!clientGone) {
         const updated = await getAllowance(user.id);
@@ -199,9 +245,14 @@ function readUsage(chunk: ChatCompletionChunk): number | undefined {
   return undefined;
 }
 
-function estimateTokens(prompt: ChatCompletionMessage[], answer: string): number {
-  const promptChars = prompt.reduce((sum, entry) => sum + (typeof entry.content === 'string' ? entry.content.length : 0), 0);
-  return Math.ceil((promptChars + answer.length) / 4);
+// About three characters per token, rounded up, plus a few tokens of framing per message. This
+// errs high for English, so a reservation rarely falls short of what the gateway reports.
+function estimateTextTokens(text: string): number {
+  return Math.ceil(text.length / 3);
+}
+
+function estimatePromptTokens(prompt: ChatCompletionMessage[]): number {
+  return prompt.reduce((sum, entry) => sum + 4 + estimateTextTokens(typeof entry.content === 'string' ? entry.content : ''), 0);
 }
 
 function describeGatewayError(error: unknown, model: string): { status: number; message: string } {

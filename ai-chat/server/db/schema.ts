@@ -6,6 +6,9 @@ export const users = sqliteTable('users', {
   // Lowercased name, so "Ada" and "ada" are the same account.
   nameKey: text('name_key').notNull().unique(),
   passwordHash: text('password_hash').notNull(),
+  // Consecutive failed sign-ins, reset by a successful one. Used to slow down password guessing.
+  failedSignIns: integer('failed_sign_ins').notNull().default(0),
+  lastFailedSignInAt: integer('last_failed_sign_in_at', { mode: 'timestamp_ms' }),
   createdAt: integer('created_at', { mode: 'timestamp_ms' }).notNull(),
 });
 

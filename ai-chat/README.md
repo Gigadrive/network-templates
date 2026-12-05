@@ -52,9 +52,9 @@ The app opens, but nobody can sign up and nothing can be asked yet. Now that the
    - `AI_GATEWAY_CLIENT_SECRET`: the key's secret
    - `CHAT_PASSWORD`: the access password your team will use to create accounts
 
-   From the CLI, the same is `npx gigadrive@latest env set --env <Preview environment ID> --sensitive
-   AI_GATEWAY_CLIENT_ID=...` for each. A sensitive value can only live on the Production or Preview
-   environment, and `--env` takes the environment's ID, not its name.
+   A secret can only live on the Production or Preview environment, not on the whole application.
+   `gigadrive env set --sensitive` can store one too, but it needs the environment's ID, which the
+   CLI does not show, so the console is the simpler route.
 3. **Deploy again**, since variables reach the next deployment, not the running one:
 
    ```bash
@@ -132,24 +132,55 @@ server/api/chat.post.ts      checks the allowance, streams the answer, records t
 server/api/session.*.ts      create an account, sign in, sign out, and what the page needs
 server/api/conversations/    list, open and delete conversations
 server/utils/gateway.ts      the SDK client built from the API key
-server/utils/allowance.ts    the per-user monthly counter
+server/utils/allowance.ts    the per-user monthly counter: reserve, then settle
+server/middleware/           refuses cross-site and non-JSON writes
+scripts/remove-member.mjs    deletes one account and its data
 app/pages/index.vue          the chat page: list, messages, model picker, allowance meter
 ```
 
 - **Accounts.** Creating an account needs the shared `CHAT_PASSWORD`, a name and a password of your
-  own; after that you sign in with your name and password. Passwords are hashed with scrypt. The
-  session cookie holds a random token, of which the database stores only the SHA-256, is `HttpOnly`
-  and `SameSite=Lax`, and lasts 30 days.
-- **A message.** `POST /api/chat` checks that the user has tokens left this month, loads the last 20
-  messages of the conversation, and opens a stream to the gateway with `max_tokens` no higher than
-  what remains (and at most 2,048). It waits for the first piece before answering, so a refusal, such
-  as an exhausted budget or an unknown model, comes back as an ordinary error. Then it sends `start`,
-  a `delta` line per piece, and `done` with the new allowance.
-- **Counting.** When the answer ends, the tokens the gateway reported are added to the user's row
-  for the month, and the answer is saved with its count. If the user presses **Stop** or closes the
-  tab, the app stops reading, keeps the partial answer, and counts it at about four characters per
-  token, so stopping early never skips the allowance. A request that is already running can take a
-  user up to one answer past the limit; the next one is refused with the date the allowance resets.
-  Deleting a conversation does not give tokens back.
+  own; after that you sign in with your name and password. Passwords are hashed with scrypt
+  (N=2^15, r=8, p=3, which needs 32 MB per check and fits a 256 MB Function; the parameters are
+  stored with each hash). An unknown name takes as long to refuse as a wrong password, every failure
+  waits a moment, and after five wrong passwords in a row a name can try again once a minute. The
+  session cookie, `__Host-chat_session`, holds a random token of which the database stores only the
+  SHA-256, is `Secure`, `HttpOnly` and `SameSite=Lax`, and lasts 30 days.
+- **Cross-site requests.** Every app under `gigadrive.app` is the same site to a browser, so
+  `SameSite` alone would let another app there post here with a signed-in user's cookie. A server
+  middleware refuses any write whose `Sec-Fetch-Site` is not `same-origin` (or, without that header,
+  whose `Origin` is another host), and any `POST` that is not `application/json`, which a plain HTML
+  form cannot send.
+- **A message.** `POST /api/chat` loads the last 20 messages of the conversation and reserves tokens
+  before it calls the model: an estimate of the prompt plus the longest answer it will allow (at most
+  2,048 tokens, less when less is left). The reservation is one database statement that fails when
+  it would take the month's total past the allowance, so several requests sent at once cannot pass
+  the cap together. It then waits for the first piece of the answer, so a refusal, such as an
+  exhausted budget or an unknown model, comes back as an ordinary error and releases the
+  reservation. Then it sends `start`, a `delta` line per piece, and `done` with the new allowance.
+- **Counting.** When the answer ends, the reservation is replaced with the tokens the gateway
+  reported, prompt and answer together, and the answer is saved with its count. If the user presses
+  **Stop** or closes the tab, the app ends the gateway request, keeps the partial answer, and counts
+  the prompt plus the text received at about three characters per token, because the gateway bills
+  a cancelled request for what it used. The month's total can end above the allowance only by the
+  amount a prompt's real token count exceeds that estimate; after that, requests are refused with
+  the date the allowance resets. Deleting a conversation does not give tokens back.
+- **Time limit.** Each request ends itself 280 seconds after it started, with a message saying the
+  answer was cut off, before the platform's 300-second limit would truncate it silently.
 - **Answers** are rendered as Markdown with raw HTML switched off, so nothing the model writes can
-  run in the page.
+  run in the page. Images in an answer are shown as links, so none loads on its own and no image
+  URL can carry conversation text to another server.
+
+### Removing a member
+
+There is no admin page. To remove someone, create a read-write token for the environment's database
+(open the environment in the console, select **Databases**, choose `main`, then **Create token**, as
+[Local development](https://docs.gigadrive.de/network/databases/local-development) describes), set
+`GIGADRIVE_DATABASE_MAIN_URL` and `GIGADRIVE_DATABASE_MAIN_TOKEN` to it, and run:
+
+```bash
+node scripts/remove-member.mjs "Jonas Weber"
+```
+
+That deletes the account, its sessions, its conversations and its usage counts, which signs the
+person out at once.
+They can create a new account while they know `CHAT_PASSWORD`, so change that too and deploy again.

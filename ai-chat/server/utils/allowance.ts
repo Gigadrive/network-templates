@@ -26,12 +26,35 @@ export async function getAllowance(userId: number): Promise<Allowance> {
   return { used: row?.tokens ?? 0, limit: monthlyTokenAllowance(), month, resetsAt };
 }
 
-export async function recordUsage(userId: number, tokens: number): Promise<void> {
+/**
+ * Adds `tokens` to this month's count only if the total stays within the allowance, in one
+ * statement, so parallel requests from one user cannot all slip under the cap. Returns false
+ * when the reservation does not fit.
+ */
+export async function reserveTokens(userId: number, month: string, tokens: number, limit: number): Promise<boolean> {
+  await db.insert(schema.usage).values({ userId, month, tokens: 0, requests: 0 }).onConflictDoNothing();
+  const updated = await db
+    .update(schema.usage)
+    .set({ tokens: sql`${schema.usage.tokens} + ${tokens}`, requests: sql`${schema.usage.requests} + 1` })
+    .where(
+      and(
+        eq(schema.usage.userId, userId),
+        eq(schema.usage.month, month),
+        sql`${schema.usage.tokens} + ${tokens} <= ${limit}`
+      )
+    )
+    .returning({ tokens: schema.usage.tokens });
+  return updated.length > 0;
+}
+
+/** Replaces a reservation with what the request actually used (0 releases it). */
+export async function settleTokens(userId: number, month: string, reserved: number, used: number): Promise<void> {
+  const delta = used - reserved;
   await db
-    .insert(schema.usage)
-    .values({ userId, month: currentMonth(), tokens, requests: 1 })
-    .onConflictDoUpdate({
-      target: [schema.usage.userId, schema.usage.month],
-      set: { tokens: sql`${schema.usage.tokens} + ${tokens}`, requests: sql`${schema.usage.requests} + 1` },
-    });
+    .update(schema.usage)
+    .set({
+      tokens: sql`max(0, ${schema.usage.tokens} + ${delta})`,
+      requests: used > 0 ? schema.usage.requests : sql`max(0, ${schema.usage.requests} - 1)`,
+    })
+    .where(and(eq(schema.usage.userId, userId), eq(schema.usage.month, month)));
 }

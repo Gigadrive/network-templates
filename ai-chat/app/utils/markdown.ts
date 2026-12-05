@@ -12,6 +12,16 @@ md.renderer.rules.link_open = (tokens, idx, options, env, self) => {
   return defaultLinkOpen(tokens, idx, options, env, self);
 };
 
+// An image in an answer would load the moment it renders, and its URL could carry text from the
+// conversation to another server. Show images as plain links instead, which load nothing.
+md.renderer.rules.image = (tokens, idx) => {
+  const token = tokens[idx]!;
+  const src = token.attrGet('src') ?? '';
+  const label = md.utils.escapeHtml(token.content || src);
+  if (!md.validateLink(src)) return label;
+  return `<a href="${md.utils.escapeHtml(src)}" target="_blank" rel="noopener noreferrer">${label}</a>`;
+};
+
 export function renderMarkdown(source: string): string {
   return md.render(source);
 }
