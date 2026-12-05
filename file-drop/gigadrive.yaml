@@ -1,0 +1,10 @@
+version: 4
+
+# The SvelteKit preset supplies the Function (build/index.js) and the static assets; this file
+# only adds the services the app uses. Each environment gets its own bucket and database.
+services:
+  storage:
+    buckets:
+      files: ~ # private: files are read only through signed URLs the app mints
+  databases:
+    main: ~
