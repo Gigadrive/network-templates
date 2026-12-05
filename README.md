@@ -33,7 +33,7 @@ to Production. Each template's README lists the environment variables and keys i
 | [CSV import](csv-import) | NestJS | Resumable uploads to a bucket, a long-running queue consumer |
 | [Live poll](live-poll) | Express | WebSockets on a sticky URL |
 | [Page archiver](page-archiver) | Dockerfile (Python) | A container, a nightly queue schedule that fans out per page, File Storage |
-| [Laravel files](laravel-files) | Laravel | Laravel's S3 driver on File Storage, a nightly queue schedule |
+| [Laravel files](laravel-files) | Laravel | Browser uploads to File Storage, signed share links, a nightly queue schedule |
 | [Rails journal](rails-journal) | Ruby on Rails | SQLite through Active Record, Active Storage on File Storage |
 | [Docs site](docs-site) | Jekyll | A static site on the CDN with no Serverless Function |
 
