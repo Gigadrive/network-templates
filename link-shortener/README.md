@@ -27,8 +27,8 @@ Short links with a click count per day, managed from an admin page behind a pass
 ```bash
 git clone https://github.com/Gigadrive/network-templates.git
 cd network-templates/link-shortener
-npx gigadrive login
-npx gigadrive deploy
+npx gigadrive@latest login
+npx gigadrive@latest deploy
 ```
 
 `gigadrive deploy` uploads the current directory, creates an application named after it on the
@@ -39,9 +39,9 @@ The admin page stays locked until you set a password. Now that the application e
 variables and deploy again:
 
 ```bash
-npx gigadrive env set ADMIN_PASSWORD=<a long password>
-npx gigadrive env set CRON_SECRET=$(openssl rand -hex 32)
-npx gigadrive deploy
+npx gigadrive@latest env set ADMIN_PASSWORD=<a long password>
+npx gigadrive@latest env set CRON_SECRET=$(openssl rand -hex 32)
+npx gigadrive@latest deploy
 ```
 
 Open `/admin` on the deployment URL, sign in, and create your first link.
@@ -49,7 +49,9 @@ Open `/admin` on the deployment URL, sign in, and create your first link.
 These commands set the variables for every environment of the application. To store them as
 sensitive values that nobody can read back, set each one per environment instead, with
 `--env <environment ID> --sensitive`. The CLI accepts sensitive values only on the Production and
-Preview environments, and `--env` takes the environment's ID, not its name.
+Preview environments, and `--env` takes the environment's ID, not its name. The console does the
+same without an ID: open the application's **Settings**, then **Variables**, pick the environment
+and tick **Secret**.
 
 To run it in Production on your own domain, put this directory in a repository of your own and
 import it in the console (Import from Git): pushes to `main` then deploy to Production and other
@@ -114,10 +116,10 @@ src/app/api/cron/rollup/route.ts    the nightly roll-up endpoint
 scripts/seed.mts                    demo data for a local database
 ```
 
-- **A click.** `GET /<slug>` looks the slug up and answers `302` with `Cache-Control: no-store`, so
-  browsers come back through the app (and the counter) next time. The click is inserted into
-  `clicks` after the response is sent. `HEAD` requests, which link previews and uptime checks send,
-  redirect without counting. An unknown slug gets a `404` page.
+- **A click.** `GET /<slug>` looks the slug up and answers `302` and tells browsers not to cache it,
+  so they come back through the app (and the counter) next time. The click is inserted into
+  `clicks` after the response is sent. An unknown slug gets a `404` page; a path that cannot be a
+  slug, such as `/favicon.ico`, gets it without a database query.
 - **The dashboard.** `/admin` adds each link's rolled-up days from `daily_clicks` to its raw rows in
   `clicks`, and draws the last 14 UTC days as a small SVG bar chart on the server. Creating checks
   that the URL is `http` or `https` with a full host name, and that a custom slug is 1 to 64

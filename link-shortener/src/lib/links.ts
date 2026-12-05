@@ -71,7 +71,10 @@ function isUniqueViolation(error: unknown): boolean {
 }
 
 export async function findLinkBySlug(slug: string): Promise<Link | undefined> {
-  return db.query.links.findFirst({ where: eq(links.slug, normalizeSlug(slug)) });
+  const normalized = normalizeSlug(slug);
+  // Paths that can never be a slug, such as /favicon.ico, skip the database.
+  if (!SLUG_PATTERN.test(normalized)) return undefined;
+  return db.query.links.findFirst({ where: eq(links.slug, normalized) });
 }
 
 export async function recordClick(linkId: number): Promise<void> {
