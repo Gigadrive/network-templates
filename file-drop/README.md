@@ -49,6 +49,8 @@ npx gigadrive@latest deploy
 ```
 
 Signing in keeps a browser signed in for 30 days. Changing `UPLOAD_PASSWORD` signs everyone out.
+Other apps on `gigadrive.app` count as the same site, so the app refuses any request that changes
+something unless it comes from its own origin, and its upload API accepts JSON only.
 
 To run it in Production on your own domain, put this directory in a repository of your own and
 import it in the console (Import from Git): pushes to `main` then deploy to Production and other
@@ -101,7 +103,7 @@ Files you upload locally land in the Preview bucket, while their share rows stay
 gigadrive.yaml                       declares the private `files` bucket and the `main` database
 scripts/migrate.js                   creates the `shares` table; runs before every build and `pnpm dev`
 src/env.ts                           every variable the server reads, with MAX_UPLOAD_MB's default
-src/hooks.server.ts                  password gate for `/files` and `/api/*`; `/d/*` stays public
+src/hooks.server.ts                  same-origin and JSON-only checks; password gate for `/files` and `/api/*`
 src/lib/upload.ts                    browser side: hash, ask for an upload URL, send with tus, confirm
 src/routes/api/uploads/+server.ts    validates the file and opens an upload session for its key
 src/routes/api/uploads/[id]/complete/+server.ts   reads the session back and marks the share ready

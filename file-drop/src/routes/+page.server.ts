@@ -10,18 +10,18 @@ export const load: PageServerLoad = ({ locals }) => ({
 });
 
 export const actions: Actions = {
-  login: async ({ request, cookies }) => {
+  login: async ({ request, cookies, url }) => {
     if (!passwordConfigured()) {
       return fail(503, { message: 'Set UPLOAD_PASSWORD before signing in.' });
     }
     const password = (await request.formData()).get('password');
-    if (typeof password !== 'string' || !(await signIn(cookies, password))) {
+    if (typeof password !== 'string' || !(await signIn(cookies, url, password))) {
       return fail(401, { message: 'That password is not right.' });
     }
     redirect(303, '/');
   },
-  logout: ({ cookies }) => {
-    signOut(cookies);
+  logout: ({ cookies, url }) => {
+    signOut(cookies, url);
     redirect(303, '/');
   },
 };
