@@ -1,0 +1,13 @@
+version: 4
+
+# Raises the Nuxt preset's 30-second limit so a long answer can finish streaming.
+# A functions entry replaces the preset's entrypoint, so it restates the runtime and memory too.
+functions:
+  .output/server/index.mjs:
+    runtime: node-22
+    memory: 256
+    max_duration: 300
+
+services:
+  databases:
+    main: ~

@@ -1,0 +1,10 @@
+.gigadrive/
+node_modules/
+.nuxt/
+.output/
+.data/
+.env
+.env*.local
+local.db
+local.db-*
+*.log
