@@ -5,6 +5,7 @@ import hashlib
 import ipaddress
 import re
 import socket
+import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
@@ -85,10 +86,14 @@ def normalize_url(raw: str) -> str:
     return urlunsplit((parts.scheme, netloc, parts.path or "/", parts.query, ""))
 
 
-# Addresses that are public but hand the connection to a private one: IPv6 that carries an IPv4
-# address (NAT64, 6to4, Teredo). IPv4-mapped addresses are checked as the IPv4 address inside.
-TUNNELED_NETWORKS = [
-    ipaddress.ip_network(network) for network in ("64:ff9b::/96", "64:ff9b:1::/48", "2002::/16", "2001::/32")
+# IPv6 ranges refused on top of what Python counts as not global: ranges that carry an IPv4 address
+# (IPv4-compatible, IPv4-translated, NAT64, 6to4, Teredo) and the old site-local range.
+# IPv4-mapped addresses are checked as the IPv4 address inside.
+REFUSED_NETWORKS = [
+    ipaddress.ip_network(network)
+    for network in (
+        "::/96", "::ffff:0:0:0/96", "64:ff9b::/96", "64:ff9b:1::/48", "2002::/16", "2001::/32", "fec0::/10",
+    )
 ]
 
 
@@ -96,33 +101,40 @@ def is_public_address(address: ipaddress.IPv4Address | ipaddress.IPv6Address) ->
     if isinstance(address, ipaddress.IPv6Address):
         if address.ipv4_mapped:
             return is_public_address(address.ipv4_mapped)
-        if any(address in network for network in TUNNELED_NETWORKS):
+        if any(address in network for network in REFUSED_NETWORKS):
             return False
     return address.is_global and not address.is_multicast
 
 
-_resolver = ThreadPoolExecutor(max_workers=4)
+def resolve_public(host: str, port: int, deadline: float) -> list[str]:
+    """Resolve a host name once, and return its addresses only when every one of them is public.
 
-
-def resolve_public(host: str, port: int, deadline: float) -> str:
-    """Resolve a host name once, refuse it unless every address is public, and return one of them.
-
-    The fetch then connects to exactly this address, so a second lookup that answers with a private
-    address (DNS rebinding) never takes place.
+    The fetch then connects to exactly these addresses, so a second lookup that answers with a
+    private address (DNS rebinding) never takes place.
     """
-    lookup = _resolver.submit(socket.getaddrinfo, host, port, proto=socket.IPPROTO_TCP)
-    try:
-        found = lookup.result(timeout=max(0.0, deadline - time.monotonic()))
-    except TimeoutError as error:
-        raise FetchError(f"Looking up {host} took too long.") from error
-    except (OSError, UnicodeError) as error:
-        raise FetchError(f"The host name {host} does not resolve.") from error
-    addresses = [ipaddress.ip_address(sockaddr[0].split("%")[0]) for *_, sockaddr in found]
+    # getaddrinfo cannot be cancelled, so each lookup gets a thread of its own: one that hangs is
+    # left behind when the fetch gives up, and never holds up the next lookup.
+    outcome: dict = {}
+
+    def lookup() -> None:
+        try:
+            outcome["found"] = socket.getaddrinfo(host, port, proto=socket.IPPROTO_TCP)
+        except (OSError, UnicodeError) as error:
+            outcome["error"] = error
+
+    thread = threading.Thread(target=lookup, daemon=True)
+    thread.start()
+    thread.join(max(0.0, deadline - time.monotonic()))
+    if thread.is_alive():
+        raise FetchError(f"Looking up {host} took too long.")
+    if "error" in outcome:
+        raise FetchError(f"The host name {host} does not resolve.") from outcome["error"]
+    addresses = list(dict.fromkeys(ipaddress.ip_address(sockaddr[0].split("%")[0]) for *_, sockaddr in outcome["found"]))
     if not addresses:
         raise FetchError(f"The host name {host} does not resolve.")
     if not all(is_public_address(address) for address in addresses):
         raise FetchError(f"{host} points at a private network address.")
-    return str(addresses[0])
+    return [str(address) for address in addresses]
 
 
 # Fetching ---------------------------------------------------------------------------------------
@@ -159,7 +171,7 @@ class _DeadlineStream(httpcore.NetworkStream):
 
 
 class _PinnedBackend(httpcore.NetworkBackend):
-    """Opens connections to the address resolve_public checked, never to a fresh lookup.
+    """Opens connections to the addresses resolve_public checked, never to a fresh lookup.
 
     httpcore still sends the host name in the Host header and as the TLS server name, and checks
     the certificate against it.
@@ -167,21 +179,31 @@ class _PinnedBackend(httpcore.NetworkBackend):
 
     def __init__(self, deadline: float) -> None:
         self.deadline = deadline
-        self.addresses: dict[str, str] = {}
+        self.addresses: dict[str, list[str]] = {}
         self._backend = httpcore.SyncBackend()
 
     def connect_tcp(self, host, port, timeout=None, local_address=None, socket_options=None):
-        address = self.addresses.get(host)
-        if address is None:
+        addresses = self.addresses.get(host)
+        if not addresses:
             raise httpcore.ConnectError(f"{host} was not checked before connecting.")
-        left = self.deadline - time.monotonic()
-        if left <= 0:
-            raise httpcore.ConnectTimeout("The fetch ran out of time.")
-        stream = self._backend.connect_tcp(
-            address, port, timeout=left if timeout is None else min(timeout, left),
-            local_address=local_address, socket_options=socket_options,
-        )
-        return _DeadlineStream(stream, self.deadline)
+        # Try each checked address in turn, such as the IPv4 one when the IPv6 one is dead. Each try
+        # gets an equal share of the time left, so one that hangs cannot use up the whole deadline.
+        failure: Exception = httpcore.ConnectTimeout("The fetch ran out of time.")
+        for index, address in enumerate(addresses):
+            left = self.deadline - time.monotonic()
+            if left <= 0:
+                break
+            share = left / (len(addresses) - index)
+            try:
+                stream = self._backend.connect_tcp(
+                    address, port, timeout=share if timeout is None else min(timeout, share),
+                    local_address=local_address, socket_options=socket_options,
+                )
+            except (httpcore.ConnectError, httpcore.ConnectTimeout) as error:
+                failure = error
+                continue
+            return _DeadlineStream(stream, self.deadline)
+        raise failure
 
     def connect_unix_socket(self, path, timeout=None, socket_options=None):
         raise httpcore.ConnectError("Unix sockets are not used.")
