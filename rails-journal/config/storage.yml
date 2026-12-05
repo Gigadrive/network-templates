@@ -1,0 +1,11 @@
+# On your machine: files under storage/.
+local:
+  service: Disk
+  root: <%= Rails.root.join("storage") %>
+
+# On Gigadrive Network: the private `attachments` bucket from gigadrive.yaml,
+# through the File Storage API and the Function's own credential
+# (lib/active_storage/service/gigadrive_service.rb).
+gigadrive:
+  service: Gigadrive
+  bucket: attachments

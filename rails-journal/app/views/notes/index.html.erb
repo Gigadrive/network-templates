@@ -1,0 +1,56 @@
+<% if @notes.empty? && @page == 1 %>
+  <section class="empty">
+    <% if @query.present? %>
+      <h1>No notes match “<%= @query %>”</h1>
+      <p class="muted">Search looks at titles and text.</p>
+      <%= link_to "Show all notes", root_path, class: "button secondary" %>
+    <% else %>
+      <h1>Your journal is empty</h1>
+      <p class="muted">Write the first note. You can attach photos, PDFs or any other file to it.</p>
+      <%= link_to "Write a note", new_note_path, class: "button" %>
+    <% end %>
+  </section>
+<% else %>
+  <% if @query.present? %>
+    <p class="muted results">Notes matching “<%= @query %>” · <%= link_to "Clear", root_path %></p>
+  <% end %>
+
+  <% @notes.group_by { |note| note.created_at.to_date }.each do |day, notes| %>
+    <section class="day">
+      <h2 class="day-heading"><%= note_day(notes.first.created_at) %></h2>
+      <% notes.each do |note| %>
+        <article class="note-card">
+          <div class="note-card-text">
+            <h3><%= link_to note.title, note %></h3>
+            <% if note.body.present? %>
+              <p><%= truncate(note.body.squish, length: 220) %></p>
+            <% end %>
+            <p class="meta">
+              <%= note.created_at.strftime("%H:%M") %>
+              <% if note.files.any? %> · <%= pluralize(note.files.size, "file") %><% end %>
+            </p>
+          </div>
+          <% images = note.files.select { |file| inline_image?(file) }.first(3) %>
+          <% if images.any? %>
+            <div class="note-card-images">
+              <% images.each do |image| %>
+                <%= link_to note, tabindex: -1 do %>
+                  <%= image_tag attachment_path(image), alt: image.filename.to_s, loading: "lazy" %>
+                <% end %>
+              <% end %>
+            </div>
+          <% end %>
+        </article>
+      <% end %>
+    </section>
+  <% end %>
+
+  <nav class="pager">
+    <% if @page > 1 %>
+      <%= link_to "Newer notes", root_path(q: @query.presence, page: @page - 1) %>
+    <% end %>
+    <% if @more %>
+      <%= link_to "Older notes", root_path(q: @query.presence, page: @page + 1) %>
+    <% end %>
+  </nav>
+<% end %>

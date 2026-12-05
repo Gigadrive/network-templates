@@ -1,0 +1,31 @@
+<% content_for :title, "Edit #{@note.title_was}" %>
+
+<section class="card">
+  <h1>Edit note</h1>
+  <%= render "form", note: @note %>
+</section>
+
+<% attached = @note.files.attachments.select(&:persisted?) %>
+<% if attached.any? %>
+  <section class="card">
+    <h2>Attached files</h2>
+    <ul class="file-list">
+      <% attached.each do |file| %>
+        <li>
+          <span class="file-badge"><%= file_label(file) %></span>
+          <span class="file-name"><%= link_to file.filename, attachment_path(file) %></span>
+          <span class="muted"><%= number_to_human_size(file.byte_size) %></span>
+          <%= button_to "Remove", attachment_path(file), method: :delete, class: "link-button danger" %>
+        </li>
+      <% end %>
+    </ul>
+  </section>
+<% end %>
+
+<section class="card danger-zone">
+  <details>
+    <summary>Delete this note</summary>
+    <p class="muted">The note and its <%= pluralize(attached.size, "file") %> are removed. Files go to the bucket's trash.</p>
+    <%= button_to "Delete note for good", note_path(@note), method: :delete, class: "button danger" %>
+  </details>
+</section>

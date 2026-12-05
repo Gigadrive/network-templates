@@ -1,0 +1,27 @@
+<%= form_with model: note, class: "stack", multipart: true do |form| %>
+  <% if note.errors.any? %>
+    <div class="flash flash-alert" role="alert">
+      <p>The note was not saved:</p>
+      <ul>
+        <% note.errors.full_messages.each do |message| %>
+          <li><%= message %></li>
+        <% end %>
+      </ul>
+    </div>
+  <% end %>
+
+  <%= form.label :title %>
+  <%= form.text_field :title, required: true, maxlength: 120, autofocus: note.new_record? %>
+
+  <%= form.label :body, "Note" %>
+  <%= form.text_area :body, rows: 12, maxlength: 20_000 %>
+
+  <%= form.label :files, note.files.attached? ? "Add files" : "Files" %>
+  <%= form.file_field :files, multiple: true %>
+  <p class="hint">Up to <%= Note::MAX_FILES %> files per note and <%= Note::MAX_UPLOAD_BYTES / 1.megabyte %> MB per save. Photos are shown as they are; other files can be opened or downloaded.</p>
+
+  <div class="actions">
+    <%= form.submit note.new_record? ? "Save note" : "Save changes", class: "button" %>
+    <%= link_to "Cancel", note.new_record? ? root_path : note_path(note), class: "button secondary" %>
+  </div>
+<% end %>

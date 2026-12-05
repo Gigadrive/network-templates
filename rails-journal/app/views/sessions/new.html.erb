@@ -1,0 +1,19 @@
+<% content_for :title, "Sign in" %>
+
+<section class="card narrow">
+  <h1>Sign in</h1>
+  <% if JournalPassword.configured? %>
+    <p class="muted">This journal is private. Enter its password to read and write notes.</p>
+    <%= form_with url: sign_in_path, class: "stack" do %>
+      <label for="password">Password</label>
+      <%= password_field_tag :password, nil, id: "password", required: true, autofocus: true, autocomplete: "current-password" %>
+      <%= submit_tag "Sign in", class: "button" %>
+    <% end %>
+  <% else %>
+    <p>The journal stays locked until it has a password.</p>
+    <p class="muted">
+      Set <code>JOURNAL_PASSWORD</code> for this environment under the application's
+      <strong>Settings &gt; Variables</strong> in the Gigadrive console, then deploy again.
+    </p>
+  <% end %>
+</section>

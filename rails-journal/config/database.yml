@@ -1,0 +1,19 @@
+# On your machine: a SQLite file under storage/, as Rails ships it.
+development:
+  adapter: sqlite3
+  database: storage/development.sqlite3
+  max_connections: <%= ENV.fetch("RAILS_MAX_THREADS") { 5 } %>
+  timeout: 5000
+
+# On Gigadrive Network: the environment's `main` database from gigadrive.yaml.
+# The platform sets both variables in the build and in every Function. The
+# libSQL adapter sends each query over HTTPS, so there is no file to keep.
+production:
+  adapter: turso
+  database: <%= ENV["GIGADRIVE_DATABASE_MAIN_URL"] %>
+  token: <%= ENV["GIGADRIVE_DATABASE_MAIN_TOKEN"] %>
+  max_connections: <%= ENV.fetch("RAILS_MAX_THREADS") { 5 } %>
+  # Send values inline instead of as bind parameters. The adapter substitutes
+  # every `?` in a statement itself, which would also hit a `?` inside a
+  # quoted value such as a search term.
+  prepared_statements: false

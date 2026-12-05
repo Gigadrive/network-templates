@@ -1,0 +1,11 @@
+version: 4
+
+# The Rails preset supplies the Function (config.ru on Puma, 512 MB, 30 seconds)
+# and serves public/ from the edge. This file only adds the services the app
+# uses; each environment gets its own database and bucket.
+services:
+  databases:
+    main: ~
+  storage:
+    buckets:
+      attachments: ~ # private: files are read through short-lived signed URLs

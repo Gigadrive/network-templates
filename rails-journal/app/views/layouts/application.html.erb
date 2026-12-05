@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <title><%= [content_for(:title), "Journal"].compact.join(" · ") %></title>
+    <meta name="viewport" content="width=device-width,initial-scale=1">
+    <meta name="robots" content="noindex">
+    <%= csrf_meta_tags %>
+    <%= csp_meta_tag %>
+    <%= stylesheet_link_tag :app %>
+  </head>
+  <body>
+    <header class="topbar">
+      <div class="topbar-inner">
+        <%= link_to "Journal", signed_in? ? root_path : sign_in_path, class: "brand" %>
+        <% if signed_in? %>
+          <%= form_with url: root_path, method: :get, class: "search", role: "search" do %>
+            <%= search_field_tag :q, @query, placeholder: "Search notes", "aria-label": "Search notes" %>
+          <% end %>
+          <nav class="topbar-actions">
+            <%= link_to "New note", new_note_path, class: "button" %>
+            <%= button_to "Sign out", sign_out_path, method: :delete, class: "link-button" %>
+          </nav>
+        <% end %>
+      </div>
+    </header>
+
+    <main class="page">
+      <% if notice %><p class="flash flash-notice" role="status"><%= notice %></p><% end %>
+      <% if alert %><p class="flash flash-alert" role="alert"><%= alert %></p><% end %>
+      <%= yield %>
+    </main>
+
+    <footer class="footer">
+      <a href="https://gigadrive.de/network/templates/rails-journal">A Gigadrive Network template</a>
+    </footer>
+  </body>
+</html>

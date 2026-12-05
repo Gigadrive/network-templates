@@ -1,0 +1,53 @@
+<% content_for :title, @note.title %>
+
+<article class="note">
+  <p class="back"><%= link_to "← All notes", root_path %></p>
+  <header class="note-header">
+    <div>
+      <h1><%= @note.title %></h1>
+      <p class="meta">
+        <%= note_day(@note.created_at) %>, <%= @note.created_at.strftime("%H:%M") %>
+        <% if @note.updated_at > @note.created_at + 1.minute %>
+          · edited <%= time_ago_in_words(@note.updated_at) %> ago
+        <% end %>
+      </p>
+    </div>
+    <%= link_to "Edit", edit_note_path(@note), class: "button secondary" %>
+  </header>
+
+  <% if @note.body.present? %>
+    <div class="note-body"><%= simple_format(@note.body) %></div>
+  <% end %>
+
+  <% if @note.files.attached? %>
+    <% images, others = @note.files.partition { |file| inline_image?(file) } %>
+    <section class="files">
+      <h2>Files</h2>
+      <% if images.any? %>
+        <div class="gallery">
+          <% images.each do |image| %>
+            <figure>
+              <%= link_to attachment_path(image) do %>
+                <%= image_tag attachment_path(image), alt: image.filename.to_s, loading: "lazy" %>
+              <% end %>
+              <figcaption><%= image.filename %> · <%= number_to_human_size(image.byte_size) %></figcaption>
+            </figure>
+          <% end %>
+        </div>
+      <% end %>
+      <% if others.any? %>
+        <ul class="file-list">
+          <% others.each do |file| %>
+            <li>
+              <span class="file-badge"><%= file_label(file) %></span>
+              <span class="file-name"><%= file.filename %></span>
+              <span class="muted"><%= number_to_human_size(file.byte_size) %></span>
+              <%= link_to "Open", attachment_path(file) %>
+              <%= link_to "Download", attachment_path(file, download: 1) %>
+            </li>
+          <% end %>
+        </ul>
+      <% end %>
+    </section>
+  <% end %>
+</article>
