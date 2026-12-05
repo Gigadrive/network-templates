@@ -15,7 +15,7 @@ export const actions: Actions = {
       return fail(503, { message: 'Set UPLOAD_PASSWORD before signing in.' });
     }
     const password = (await request.formData()).get('password');
-    if (typeof password !== 'string' || !signIn(cookies, password)) {
+    if (typeof password !== 'string' || !(await signIn(cookies, password))) {
       return fail(401, { message: 'That password is not right.' });
     }
     redirect(303, '/');

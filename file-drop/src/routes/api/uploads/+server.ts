@@ -46,7 +46,10 @@ export const POST: RequestHandler = async ({ request }) => {
   // The server picks the key. Each share gets its own prefix, so two files with the same name
   // never overwrite each other, and the last segment keeps the name for the download.
   const id = newShareId();
-  const safeName = fileName.replace(/[\\/\u0000-\u001f\u007f]/g, '-');
+  // File Storage refuses control, zero-width and text-direction characters in a key, and "." or
+  // ".." as a path segment. Those characters become hyphens, and a name of only dots becomes "file".
+  const cleaned = fileName.replace(/[\\/\u0000-\u001f\u007f\u200b-\u200f\u202a-\u202e\u2066-\u2069]/g, '-');
+  const safeName = /^\.+$/.test(cleaned) ? 'file' : cleaned;
   const objectKey = `shares/${id}/${safeName}`;
 
   await createPendingShare({ id, fileName, objectKey, contentType: type, size, lifetimeSeconds: expiresInSeconds });
@@ -62,6 +65,10 @@ export const POST: RequestHandler = async ({ request }) => {
     return json({ id, uploadUrl: upload.url, expiresAt: session.expiresAt });
   } catch (error) {
     await deleteShare(id);
+    // A 400 or 422 from File Storage is about the file's details, so it is the caller's to fix.
+    if (error instanceof ApiError && (error.status === 400 || error.status === 422)) {
+      return json({ error: `File Storage refused the file: ${error.message}` }, { status: 400 });
+    }
     console.error('Could not open an upload session', error);
     const message =
       error instanceof ApiError ? `File Storage refused the upload: ${error.message}` : 'Could not start the upload.';

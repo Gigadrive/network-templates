@@ -96,10 +96,15 @@
       </form>
     {:else}
       <p class="muted">Uploads are locked until this app has a password, so a fresh deployment is never an open file host.</p>
-      <p class="notice">
-        Set <code>UPLOAD_PASSWORD</code> for this application, then deploy again:
-        <code class="block">npx gigadrive env set UPLOAD_PASSWORD=&lt;a long password&gt; --sensitive</code>
-      </p>
+      <div class="notice">
+        <p>
+          In the console, open this application's <strong>Settings &gt; Variables</strong>, add
+          <code>UPLOAD_PASSWORD</code> to the environment this deployment runs in (Preview after
+          <code>gigadrive deploy</code>) with <strong>Secret</strong> ticked, then deploy again.
+        </p>
+        <p class="alternative">Or with the CLI, using that environment's ID:</p>
+        <code class="block">npx gigadrive@latest env set UPLOAD_PASSWORD=&lt;a long password&gt; --sensitive --env &lt;environment ID&gt;</code>
+      </div>
     {/if}
   </section>
 {:else}
@@ -199,8 +204,12 @@
 
   code.block {
     display: block;
-    margin-top: 0.5rem;
+    margin-top: 0.35rem;
     word-break: break-all;
+  }
+
+  .alternative {
+    margin-top: 0.6rem;
   }
 
   .dropzone {

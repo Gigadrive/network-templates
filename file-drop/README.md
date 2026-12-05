@@ -34,19 +34,26 @@ first run, and deploys it to the Preview environment. The first deployment creat
 bucket and the `main` database that `gigadrive.yaml` declares, and the build creates the tables.
 
 Uploads stay locked until the app has a password, so a fresh deployment is never an open file host.
-Set `UPLOAD_PASSWORD` once the application exists, then deploy again. A sensitive variable belongs
-to one environment, so pass the Preview environment's ID, which the console shows on the
-application's environments:
+Once the application exists, set `UPLOAD_PASSWORD` and deploy again:
+
+1. In the [console](https://console.gigadrive.de), open the application's **Settings > Variables**.
+2. Add `UPLOAD_PASSWORD` with a long password, for the Preview environment, with **Secret**
+   ticked. A secret variable belongs to one environment.
+3. Deploy again with `npx gigadrive@latest deploy`.
+
+With the CLI instead, pass the environment's ID:
 
 ```bash
-npx gigadrive@latest env set UPLOAD_PASSWORD=<a long password> --sensitive --env <preview environment ID>
+npx gigadrive@latest env set UPLOAD_PASSWORD=<a long password> --sensitive --env <environment ID>
 npx gigadrive@latest deploy
 ```
+
+Signing in keeps a browser signed in for 30 days. Changing `UPLOAD_PASSWORD` signs everyone out.
 
 To run it in Production on your own domain, put this directory in a repository of your own and
 import it in the console (Import from Git): pushes to `main` then deploy to Production and other
 branches to Preview. Production gets its own bucket and database, and needs `UPLOAD_PASSWORD` set
-for the Production environment's ID.
+for the Production environment the same way.
 
 ## Environment variables
 
@@ -122,7 +129,9 @@ answers `410`, and an unknown one `404`. A link uses the hostname you uploaded f
 deployment has its own hostname, so hand out links from the application's production domain if
 they should keep working after the next deploy.
 
-**Stop sharing** ends a link early; the file stays in the bucket until you trash it. **Trash**
+**Stop sharing** ends a link early. An expired file stays in the bucket, and keeps counting as
+stored data, until you trash it. **Trash**
 moves the object to the bucket's trash and the link stops working. **Restore** puts it back, and the
 link works again until its original expiry. File Storage deletes trashed objects for good after 30
-days; restoring one after that removes its row and says so.
+days; restoring one after that removes its row and says so. Uploads left unfinished for a day are
+cleaned up when the Files page loads: if their bytes landed, the object goes to the trash first.

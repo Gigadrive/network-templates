@@ -7,11 +7,12 @@ export interface UploadResult {
   expiresAt: number;
 }
 
-async function postJson<T>(url: string, body?: unknown): Promise<T> {
+async function postJson<T>(url: string, body: unknown, signal?: AbortSignal): Promise<T> {
   const response = await fetch(url, {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
     body: body === undefined ? undefined : JSON.stringify(body),
+    signal,
   });
   const data = (await response.json().catch(() => ({}))) as T & { error?: string };
   if (!response.ok) throw new Error(data.error ?? `The server answered ${response.status}.`);
@@ -41,13 +42,14 @@ export async function uploadFile(
   const sha256 = Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, '0')).join('');
   callbacks.signal.throwIfAborted();
 
-  const { id, uploadUrl } = await postJson<{ id: string; uploadUrl: string }>('/api/uploads', {
-    name: file.name,
-    size: file.size,
-    sha256,
-    contentType: file.type,
-    expiresInSeconds,
-  });
+  const { id, uploadUrl } = await postJson<{ id: string; uploadUrl: string }>(
+    '/api/uploads',
+    { name: file.name, size: file.size, sha256, contentType: file.type, expiresInSeconds },
+    callbacks.signal
+  );
+
+  // Cancelled while the server was opening the session: send nothing.
+  callbacks.signal.throwIfAborted();
 
   callbacks.onStage('uploading');
   await new Promise<void>((resolve, reject) => {
@@ -67,10 +69,11 @@ export async function uploadFile(
       void upload.abort(true);
       reject(new DOMException('The upload was cancelled.', 'AbortError'));
     });
+    if (callbacks.signal.aborted) return;
     upload.start();
   });
 
   callbacks.onStage('confirming');
-  const { link, expiresAt } = await postJson<{ link: string; expiresAt: number }>(`/api/uploads/${id}/complete`);
+  const { link, expiresAt } = await postJson<{ link: string; expiresAt: number }>(`/api/uploads/${id}/complete`, undefined);
   return { link, expiresAt };
 }

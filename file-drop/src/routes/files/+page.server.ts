@@ -1,10 +1,10 @@
 import { ApiError } from '@gigadrive/sdk';
 import { fail } from '@sveltejs/kit';
 import {
-  deleteAbandonedUploads,
   deleteShare,
   expireNow,
   getShare,
+  listAbandonedUploads,
   listShares,
   setTrashed,
   type Share,
@@ -12,8 +12,25 @@ import {
 import { BUCKET, inEnvironment, storage } from '#lib/server/storage.ts';
 import type { Actions, PageServerLoad } from './$types';
 
+/**
+ * Removes uploads that never finished. If the bytes landed anyway, the object goes to the trash
+ * first, so no file is left in the bucket without a row pointing at it.
+ */
+async function cleanUpAbandonedUploads(): Promise<void> {
+  for (const share of await listAbandonedUploads(20)) {
+    try {
+      const object = await storage().storage.objects.getByKey(BUCKET, share.objectKey, inEnvironment());
+      if (object) await storage().storage.objects.delete(BUCKET, object.id, inEnvironment());
+      await deleteShare(share.id);
+    } catch (error) {
+      // Leave the row for the next visit rather than losing track of the object.
+      console.error(`Could not clean up abandoned upload ${share.id}`, error);
+    }
+  }
+}
+
 export const load: PageServerLoad = async ({ url }) => {
-  await deleteAbandonedUploads();
+  await cleanUpAbandonedUploads();
   const shares = await listShares();
   return {
     now: Date.now(),

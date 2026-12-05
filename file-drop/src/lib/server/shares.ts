@@ -95,12 +95,16 @@ export async function deleteShare(id: string): Promise<void> {
   await db().execute({ sql: 'DELETE FROM shares WHERE id = ?', args: [id] });
 }
 
-/** Rows for uploads that never finished. Their upload sessions expired long ago. */
-export async function deleteAbandonedUploads(): Promise<void> {
-  await db().execute({
-    sql: "DELETE FROM shares WHERE status = 'pending' AND created_at < ?",
-    args: [Date.now() - 24 * 60 * 60 * 1000],
+/**
+ * Uploads started more than a day ago that never reached `ready`, oldest first. Their upload
+ * sessions expired long ago, though the bytes may have landed before the browser went away.
+ */
+export async function listAbandonedUploads(limit: number): Promise<Share[]> {
+  const { rows } = await db().execute({
+    sql: "SELECT * FROM shares WHERE status = 'pending' AND created_at < ? ORDER BY created_at LIMIT ?",
+    args: [Date.now() - 24 * 60 * 60 * 1000, limit],
   });
+  return rows.map(toShare);
 }
 
 export async function recordDownload(id: string): Promise<void> {
