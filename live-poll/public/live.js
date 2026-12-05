@@ -36,6 +36,10 @@ window.livePoll = function connect(code, hello, handlers) {
         finished = true;
         handlers.status('This poll no longer exists.');
       }
+      if (event.code === 4001) {
+        finished = true;
+        handlers.status('This page has expired. Reload it to vote.');
+      }
       if (!finished) retry();
     });
   }

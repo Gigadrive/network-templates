@@ -3,11 +3,11 @@
 // Sticky URLs (sticky.ts) send every voter and screen of a poll to the same copy, so this
 // copy sees every vote and can push the new tally to every screen straight away. Votes are
 // also written to the database within half a second, so a copy that is retired or restarted
-// loses nothing: the next connection loads the poll again from the database.
+// loses at most that much: the next connection loads the poll again from the database.
 
 import { WebSocket, type RawData } from 'ws';
-import { isDeviceId, isPresenterToken } from './auth.js';
-import { closePoll, getPoll, loadVotes, saveVotes, type StoredVote } from './db.js';
+import { isPresenterToken, voterFromToken } from './auth.js';
+import { closedAmong, closePoll, getPoll, loadVotes, saveVotes, type StoredVote } from './db.js';
 
 interface Room {
   code: string;
@@ -24,7 +24,7 @@ interface Room {
 }
 
 type ClientMessage =
-  | { type: 'hello'; role: 'voter'; deviceId: string }
+  | { type: 'hello'; role: 'voter'; voter?: string }
   | { type: 'hello'; role: 'screen'; token?: string }
   | { type: 'vote'; option: number }
   | { type: 'close' };
@@ -62,8 +62,14 @@ function loadRoom(code: string): Promise<Room | null> {
       } satisfies Room;
     })();
     rooms.set(code, room);
-    // A failed load is retried by the next connection rather than cached.
-    room.catch(() => rooms.delete(code));
+    // Only open polls stay in memory. A failed load, an unknown code or a closed poll is
+    // looked up again by the next connection.
+    room.then(
+      (loaded) => {
+        if (!loaded || loaded.closed) rooms.delete(code);
+      },
+      () => rooms.delete(code)
+    );
   }
   return room;
 }
@@ -106,9 +112,30 @@ function flushVotes(): Promise<void> {
       flushTimer ??= setTimeout(() => void flushVotes().catch(() => {}), 2_000);
       throw error;
     }
+    // A vote is stored only while its poll is open. If another copy closed the poll, which
+    // happens when a deploy splits a live poll across two deployments, this side switches to
+    // the stored final results instead of carrying on.
+    const closedElsewhere = await closedAmong([...new Set(batch.map((vote) => vote.code))]).catch(() => []);
+    for (const code of closedElsewhere) {
+      const room = await rooms.get(code)?.catch(() => null);
+      if (room && !room.closed) await finish(room).catch((error: unknown) => console.error(`Could not finish poll ${code}:`, error));
+    }
   });
   flushChain = run.catch(() => {});
   return run;
+}
+
+/** Sends the stored final results to every socket of a closed poll, then lets the sockets go. */
+async function finish(room: Room) {
+  const poll = await getPoll(room.code);
+  room.closed = true;
+  room.counts = poll ? poll.options.map((option) => option.votes) : room.counts;
+  broadcast(room, { type: 'closed', counts: room.counts, total: total(room) });
+  // The results are in the database now; free the sockets, which count against the plan's Concurrency.
+  setTimeout(() => {
+    for (const socket of [...room.voters, ...room.screens]) socket.close(1000, 'Poll closed');
+    rooms.delete(room.code);
+  }, 1_000);
 }
 
 function queueVote(vote: StoredVote) {
@@ -122,15 +149,7 @@ async function close(room: Room) {
   try {
     await flushVotes();
     await closePoll(room.code);
-    const poll = await getPoll(room.code);
-    room.closed = true;
-    room.counts = poll ? poll.options.map((option) => option.votes) : room.counts;
-    broadcast(room, { type: 'closed', counts: room.counts, total: total(room) });
-    // The results are in the database now; free the sockets, which count against the plan's Concurrency.
-    setTimeout(() => {
-      for (const socket of [...room.voters, ...room.screens]) socket.close(1000, 'Poll closed');
-      rooms.delete(room.code);
-    }, 1_000);
+    await finish(room);
   } catch (error) {
     room.closing = false;
     throw error;
@@ -164,10 +183,12 @@ export function attach(socket: WebSocket, code: string) {
 
     if (message.type === 'hello') {
       if (role) return;
-      if (message.role === 'voter' && !isDeviceId(message.deviceId)) return socket.close(4001, 'Missing device ID');
+      // A voter ID counts only when the voting page signed it, so a script cannot invent one per socket.
+      const voter = message.role === 'voter' ? voterFromToken(code, message.voter) : null;
+      if (message.role === 'voter' && !voter) return socket.close(4001, 'Reload the page to vote');
       clearTimeout(helloTimer);
       role = message.role === 'screen' ? 'screen' : 'voter';
-      deviceId = message.role === 'voter' ? message.deviceId : null;
+      deviceId = voter;
       presenter = message.role === 'screen' && isPresenterToken(code, message.token);
       try {
         room = await loadRoom(code);

@@ -18,6 +18,8 @@ const SESSION_MS = 7 * 24 * 60 * 60 * 1000;
 const PRESENTER_TOKEN_MS = 12 * 60 * 60 * 1000;
 const TICKET_MS = 5 * 60 * 1000;
 const DEVICE_MS = 365 * 24 * 60 * 60 * 1000;
+/** A voting page left open this long has to be reloaded before it can vote. */
+const VOTER_TOKEN_MS = 24 * 60 * 60 * 1000;
 /** Tolerates clocks a little apart between copies. */
 const CLOCK_SKEW_MS = 60 * 1000;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
@@ -133,14 +135,30 @@ export function isSocketTicket(code: string, origin: string, ticket: string | nu
   return verify('ticket', `${code}|${origin}`, ticket, TICKET_MS);
 }
 
-export function isDeviceId(value: unknown): value is string {
+function isDeviceId(value: unknown): value is string {
   return typeof value === 'string' && UUID.test(value);
 }
 
 /**
- * The browser's voter ID, created on its first visit. One vote per poll is allowed per ID,
- * which stops accidental double votes and casual repeat voting, not someone who clears
- * their cookies.
+ * The voter ID for one poll, signed when the voting page is built: `<id>~<issued at>.<signature>`.
+ * The socket runs on the deployment's own hostname, where the cookie does not travel, so the
+ * page hands this token over in its hello and the copy holding the poll checks the signature.
+ */
+export function voterToken(code: string, id: string): string {
+  return `${id}~${issue('voter', `${code}|${id}`)}`;
+}
+
+/** The voter ID inside a valid token for this poll, or null. */
+export function voterFromToken(code: string, token: unknown): string | null {
+  if (typeof token !== 'string') return null;
+  const [id, signed] = token.split('~');
+  return isDeviceId(id) && verify('voter', `${code}|${id}`, signed, VOTER_TOKEN_MS) ? id : null;
+}
+
+/**
+ * The browser's voter ID, kept in a cookie on the app's hostname. One vote per poll is
+ * allowed per ID, which stops double taps and voting again after a reload. Anyone who
+ * drops the cookie gets a new ID, and with it another vote.
  */
 export function deviceId(req: Request, res: Response): string {
   const existing = readCookie(req, 'poll_device');

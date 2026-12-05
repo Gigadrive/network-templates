@@ -17,6 +17,7 @@ import QRCode from 'qrcode';
 import { WebSocketServer } from 'ws';
 import {
   deviceId,
+  voterToken,
   endSession,
   isPresenter,
   isSocketTicket,
@@ -28,7 +29,7 @@ import {
   startSession,
 } from './auth.js';
 import { CODE_PATTERN, config, MAX_OPTION_LENGTH, MAX_OPTIONS, MAX_QUESTION_LENGTH, MIN_OPTIONS } from './config.js';
-import { createPoll, deletePoll, getPoll, listPolls } from './db.js';
+import { createPoll, deletePoll, getPoll, listPolls, pollStatus } from './db.js';
 import { dashboardPage, homePage, loginPage, messagePage, resultsPage, screenPage, votePage } from './pages.js';
 import { attach } from './rooms.js';
 import { socketUrl } from './sticky.js';
@@ -44,8 +45,20 @@ app.use(express.static(path.join(path.dirname(fileURLToPath(import.meta.url)), '
 /** Codes are shown in capitals; accept them typed in any case and with spaces. */
 const normalizeCode = (value: unknown) => (typeof value === 'string' ? value.replace(/[\s-]/g, '').toUpperCase() : '');
 
-/** Only local paths are followed after sign-in. */
-const safeNext = (value: unknown) => (typeof value === 'string' && /^\/(?!\/)/.test(value) ? value : '/');
+/**
+ * Only paths on this app are followed after sign-in. Browsers read `/\evil.example` as
+ * `//evil.example`, so the value is resolved the way a browser would and must stay on this origin.
+ */
+function safeNext(value: unknown): string {
+  if (typeof value !== 'string' || !value.startsWith('/') || value.includes('\\')) return '/';
+  const base = 'https://app.invalid';
+  try {
+    const url = new URL(value, base);
+    return url.origin === base ? `${url.pathname}${url.search}` : '/';
+  } catch {
+    return '/';
+  }
+}
 
 const asList = (value: unknown): string[] => (Array.isArray(value) ? value : value === undefined ? [] : [value]).map((item) => String(item));
 
@@ -112,7 +125,7 @@ app.get('/p/:code', async (req, res) => {
   if (code !== req.params.code && CODE_PATTERN.test(code)) return res.redirect(`/p/${code}`);
   if (!poll) return res.status(404).send(noPoll(req));
   if (poll.status === 'closed') return res.redirect(`/p/${code}/results`);
-  res.set('cache-control', 'no-store').send(votePage(poll, deviceId(req, res)));
+  res.set('cache-control', 'no-store').send(votePage(poll, voterToken(code, deviceId(req, res))));
 });
 
 app.get('/p/:code/screen', async (req, res) => {
@@ -129,6 +142,8 @@ app.get('/p/:code/socket', async (req, res) => {
   const code = normalizeCode(req.params.code);
   if (!CODE_PATTERN.test(code)) return res.status(404).json({ error: 'No such poll' });
   if (!config.presenterPassword) return res.status(503).json({ error: 'PRESENTER_PASSWORD is not set.' });
+  // Minting a sticky URL is an API call, so only open polls get one.
+  if ((await pollStatus(code)) !== 'open') return res.status(404).json({ error: 'No open poll with this code' });
   // The ticket names the origin of the page asking, which the browser repeats in the upgrade's Origin header.
   const url = await socketUrl(code);
   const ticket = socketTicket(code, `${req.protocol}://${req.host}`);

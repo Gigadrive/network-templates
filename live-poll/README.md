@@ -24,11 +24,7 @@ npx gigadrive@latest deploy
 
 After the first deploy:
 
-1. Set `PRESENTER_PASSWORD` to a long random password for each environment you use. In the console, open your application's **Settings > Variables**, add the variable, pick the environment and tick **Secret**. With the CLI, a sensitive value needs the environment's ID:
-
-   ```bash
-   npx gigadrive@latest env set --sensitive --env <environment ID> PRESENTER_PASSWORD=<a long random password>
-   ```
+1. Set `PRESENTER_PASSWORD` to a long random password for each environment you use. In the console, open your application's **Settings > Variables**, add the variable, pick the environment and tick **Secret**.
 
 2. Deploy again with `npx gigadrive@latest deploy`, since variables reach the next deployment.
 3. Open the deployment, select **Presenter sign-in**, and create a poll. The big screen opens with the join code and a QR code.
@@ -51,6 +47,7 @@ A copy holds 250 WebSockets per 256 MB of memory, so the 512 MB in `gigadrive.ya
 | ----------------------------- | ------------------------------------------------------------------------------ | ------------------------------ |
 | `PRESENTER_PASSWORD`          | The password for creating and closing polls. Until it is set, nobody can sign in. | Yes, set it yourself           |
 | `GIGADRIVE_DATABASE_MAIN_URL` | The database address. Set by the platform; locally, `file:local.db`.           | No, the platform injects it    |
+| `GIGADRIVE_DEPLOYMENT_ID`     | Tells the app it runs on Gigadrive Network, so it mints sticky socket URLs. Leave it unset locally. | No, the platform injects it    |
 | `PORT`                        | The local port. Deployments ignore it.                                          | No, local only                 |
 
 The platform also injects `GIGADRIVE_DATABASE_MAIN_TOKEN` for the database and the Function's own credential, which mints the sticky URLs with no key to create. Changing `PRESENTER_PASSWORD` signs the presenter out everywhere and ends the big screens' right to close polls.
@@ -83,13 +80,13 @@ gigadrive.yaml   the database, and the Function at 512 MB with a 4-hour max dura
 
 1. The presenter creates a poll. It is stored with a six-character join code, and the big screen shows the code and a QR code for `/p/<code>` on whatever hostname the presenter opened.
 2. A phone opens `/p/<code>`. The page asks `/p/<code>/socket` for the socket address: a sticky URL with the key `poll:<code>`, on the deployment's own hostname. Every phone and screen of that poll gets a URL for the same key, so all their sockets reach one copy.
-3. That copy loads the poll, counts each vote once per browser, and pushes the new tally to every socket, at most every 150 ms. Votes are also written to the database within half a second, so a copy that is retired or restarts loses at most the last half second of votes, and the next connection loads the poll again from the database.
+3. That copy loads the poll, counts one vote per signed voter ID, and pushes the new tally to every socket, at most every 150 ms. Votes are also written to the database within half a second, so a copy that is retired or restarts loses at most the last half second of votes, and the next connection loads the poll again from the database.
 4. The presenter closes the poll from the big screen. The copy stores the final count per option, sends the results to every phone and screen, and closes the sockets. `/p/<code>/results` reads them from the database from then on.
 
 Some details worth knowing:
 
-- **One vote per browser.** A cookie gives each browser an ID, and the poll accepts one vote per ID. That stops double taps and casual repeat voting; it does not stop someone who clears their cookies.
+- **One vote per voter ID, not per person.** The voting page gets a voter ID from a cookie and signs it, and the poll accepts one vote per signed ID. That stops double taps and voting again after a reload. It does not stop someone who clears their cookies or loads the page from a script without them: each such page load brings a new ID and another vote. Put a sign-in in front of `/p/<code>` if a poll needs one vote per person.
 - **Sockets close after 4 hours.** That is the platform's ceiling for a WebSocket, and `max_duration` is set to match. The page fetches a fresh sticky URL and reconnects to the same copy. The server pings every socket every 30 seconds, so a quiet room is not closed by the 15-minute idle timeout.
-- **Avoid deploying during a live poll.** A sticky URL belongs to the deployment that minted it, so open sockets stay on the old deployment while phones that load the page afterwards join the new one, and each big screen shows only the votes on its own side. Every vote is still stored, and closing the poll counts them all.
+- **Avoid deploying during a live poll.** A sticky URL belongs to the deployment that minted it, so open sockets stay on the old deployment while phones that load the page afterwards join the new one, and each big screen shows only the votes on its own side. Votes from both sides are stored while the poll is open and all count when it closes. After the presenter closes it on one side, votes still cast on the other side are not counted: the next one tells that side the poll closed, and its phones and screens switch to the stored final results.
 - **Requests from other sites are refused.** Every app on `*.gigadrive.app` counts as the same site as yours, so cookie settings alone do not keep another app there from posting to this one. Sign-in, sign-out, creating and deleting polls refuse a request whose `Sec-Fetch-Site` header is not `same-origin` or whose `Origin` names another host. A socket needs a short-lived ticket from `/p/<code>/socket` that names the page's origin, and the upgrade is refused when the browser's `Origin` differs. Over HTTPS the cookies use the `__Host-` prefix, a session expires on the server after seven days, and a wrong password is answered after half a second.
 - **Only the presenter can close a poll.** The big screen gets a signed presenter token when the presenter has it open, and the copy holding the poll checks it, because the presenter's cookie does not travel to the deployment's own hostname.

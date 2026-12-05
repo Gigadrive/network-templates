@@ -129,10 +129,10 @@ export function dashboardPage(polls: PollSummary[], form: { question?: string; o
   );
 }
 
-export function votePage(poll: Poll, deviceId: string): string {
+export function votePage(poll: Poll, voterToken: string): string {
   return layout(
     `${poll.question} · Live poll`,
-    `<main class="narrow vote" id="vote" data-code="${poll.code}" data-device="${deviceId}">
+    `<main class="narrow vote" id="vote" data-code="${poll.code}" data-voter="${escape(voterToken)}">
   <p class="muted small mono">Poll ${poll.code}</p>
   <h1 class="vote-question">${escape(poll.question)}</h1>
   <div id="options" class="options">

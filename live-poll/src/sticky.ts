@@ -12,6 +12,8 @@ import { config } from './config.js';
 const URL_LIFETIME_SECONDS = 4 * 60 * 60;
 /** Hand out a cached URL only while it has at least this long to live. */
 const MIN_REMAINING_MS = 30 * 60 * 1000;
+/** URLs for this many polls are kept; the oldest goes first. */
+const MAX_CACHED = 500;
 
 // Inside a Function the client authenticates as the deployment itself, with no key to set.
 const gigadrive = config.onPlatform ? new GigadriveClient() : null;
@@ -37,6 +39,11 @@ export async function socketUrl(code: string): Promise<string> {
     expiresInSeconds: URL_LIFETIME_SECONDS,
   });
   const socket = url.replace(/^https:/, 'wss:');
+  cache.delete(code);
   cache.set(code, { url: socket, expiresAt: Date.parse(expiresAt) });
+  for (const [key, entry] of cache) {
+    if (cache.size <= MAX_CACHED && entry.expiresAt - Date.now() > MIN_REMAINING_MS) break;
+    cache.delete(key);
+  }
   return socket;
 }

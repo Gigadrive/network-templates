@@ -1,7 +1,13 @@
 // Creates the tables. `pnpm build` runs it, and a deployment's build receives the
 // database variables, so each environment is migrated before it goes live.
 
-import { db } from './db.js';
+// Locally the variables come from .env; a deployment's build gets them from the platform.
+try {
+  process.loadEnvFile();
+} catch {
+  // No .env file.
+}
+const { db } = await import('./db.js');
 
 await db.batch(
   [

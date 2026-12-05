@@ -93,6 +93,21 @@ export async function getPoll(code: string): Promise<Poll | null> {
   };
 }
 
+export async function pollStatus(code: string): Promise<PollStatus | null> {
+  const { rows } = await db.execute({ sql: 'SELECT status FROM polls WHERE code = ?', args: [code] });
+  return rows[0] ? (String(rows[0].status) as PollStatus) : null;
+}
+
+/** Which of these polls are closed: a copy still holding one of them open learns it was closed elsewhere. */
+export async function closedAmong(codes: string[]): Promise<string[]> {
+  if (codes.length === 0) return [];
+  const { rows } = await db.execute({
+    sql: `SELECT code FROM polls WHERE status = 'closed' AND code IN (${codes.map(() => '?').join(', ')})`,
+    args: codes,
+  });
+  return rows.map((row) => String(row.code));
+}
+
 export async function listPolls(limit = 50): Promise<PollSummary[]> {
   const { rows } = await db.execute({
     sql: `SELECT code, question, status, created_at,

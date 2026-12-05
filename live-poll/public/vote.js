@@ -39,7 +39,7 @@ for (const button of buttons) {
 
 window.livePoll(
   code,
-  { type: 'hello', role: 'voter', deviceId: root.dataset.device },
+  { type: 'hello', role: 'voter', voter: root.dataset.voter },
   {
     status: setStatus,
     disconnected() {
