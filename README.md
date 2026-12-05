@@ -22,6 +22,18 @@ to Production. Each template's README lists the environment variables and keys i
 
 | Template | Framework | Shows off |
 | -------- | --------- | --------- |
+| [Link shortener](link-shortener) | Next.js | SQLite with Drizzle, a cron job, static assets on the CDN |
+| [Webhook relay](webhook-relay) | Express | Signature checks, queues with retries, SQLite |
+| [File drop](file-drop) | SvelteKit | Browser uploads to a private bucket, expiring share links |
+| [AI chat](ai-chat) | Nuxt | Streaming answers from the AI Gateway, a monthly token allowance, SQLite |
+| [Code runner](code-runner) | NestJS | One microVM per run with no internet access, streamed output |
+| [Photo portfolio](photo-portfolio) | Next.js | Image resizing on the CDN |
+| [Uptime monitor](uptime-monitor) | SvelteKit | Scheduled queue messages, SQLite, a public status page |
+| [CSV import](csv-import) | NestJS | Resumable uploads to a bucket, a long-running queue consumer |
+| [Live poll](live-poll) | Express | WebSockets on a sticky URL |
+| [Page archiver](page-archiver) | Dockerfile (Python) | A container, a nightly queue schedule, File Storage over S3 |
+| [Laravel files](laravel-files) | Laravel | Laravel's S3 driver on File Storage, a nightly queue schedule |
+| [Docs site](docs-site) | Jekyll | A static site on the CDN with no Serverless Function |
 
 ## License
 
