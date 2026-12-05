@@ -52,14 +52,14 @@ Each run is billed as microVM usage: the CPU the snippet uses and 1 GiB of memor
 
 ## Environment variables
 
-| Variable                                                                    | What it is for                                                                                                                              | Created after the first deploy |
-| --------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------ |
-| `RUNNER_PASSWORD`                                                           | The shared password everyone signs in with. Required. It also signs the session cookies, so changing it signs everyone out.                  | Yes                            |
-| `RUNNER_IMAGE`                                                              | Name of the custom image built from `image/Dockerfile`, used for every language. Empty means the built-in images.                           | Yes, after the image build     |
-| `RUNS_PER_HOUR`                                                             | Runs allowed per hour, counted separately for each signed-in session and each IP address. Default `20`.                                      | No                             |
-| `RUN_TIMEOUT_SECONDS`                                                       | Seconds a run may take before the program is killed, `1` to `120`. Default `20`.                                                             | No                             |
-| `GIGADRIVE_CLIENT_ID`, `GIGADRIVE_CLIENT_SECRET`, `GIGADRIVE_APPLICATION_ID` | Local development only: an API key of the application, read by the SDK. A deployed Function gets its own credential and never needs these. | Yes, see below                 |
-| `PORT`                                                                      | Local development only: the port the server listens on. Default `3000`.                                                                     | No                             |
+| Variable                                                                     | What it is for                                                                                                                                                                  | Created after the first deploy |
+| ---------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------ |
+| `RUNNER_PASSWORD`                                                            | The shared password everyone signs in with. Required. It also signs the session cookies, so changing it signs everyone out.                                                     | Yes                            |
+| `RUNNER_IMAGE`                                                               | Name of the custom image built from `image/Dockerfile`, used for every language. Empty means the built-in images.                                                               | Yes, after the image build     |
+| `RUNS_PER_HOUR`                                                              | Runs allowed per hour, counted separately for each signed-in session and each IP address (an IPv6 /64 counts as one). Runs that never got a microVM do not count. Default `20`. | No                             |
+| `RUN_TIMEOUT_SECONDS`                                                        | Seconds a run may take before the program is killed, `1` to `120`. Default `20`.                                                                                                | No                             |
+| `GIGADRIVE_CLIENT_ID`, `GIGADRIVE_CLIENT_SECRET`, `GIGADRIVE_APPLICATION_ID` | Local development only: an API key of the application, read by the SDK. A deployed Function gets its own credential and never needs these.                                      | Yes, see below                 |
+| `PORT`                                                                       | Local development only: the port the server listens on. Default `3000`.                                                                                                         | No                             |
 
 The platform also injects `GIGADRIVE_DATABASE_MAIN_URL` and `GIGADRIVE_DATABASE_MAIN_TOKEN` for the database. You never set them; locally the app falls back to a `local.db` file.
 
@@ -86,7 +86,7 @@ image/Dockerfile          the custom microVM image
 public/index.html         the whole interface: sign-in, editor, examples, streamed output
 src/main.ts               starts Nest
 src/config.ts             reads and checks the environment variables
-src/auth/                 password check, signed session cookie, guard for the API
+src/auth/                 password check, signed session cookie, same-origin check, guard
 src/runs/runs.controller.ts   POST /api/run: validates, checks limits, streams events
 src/runs/runner.service.ts    creates the microVM, runs the snippet, stops the microVM
 src/runs/usage.service.ts     run and sign-in counts in SQLite
@@ -95,7 +95,11 @@ src/db/migrate.ts         creates the tables; `pnpm build` runs it
 
 A run goes like this:
 
-1. The browser posts the language and code to `/api/run`. The app checks the session cookie, the code (at most 64 KiB), that the session has no other run in progress, and the hourly limits. A refused run gets a plain JSON error.
+1. The browser posts the language and code to `/api/run`. The app checks the session cookie and the code (at most 64 KiB), then records the run in one database statement that succeeds only within the limits: one run in progress per session, two per IP address, and `RUNS_PER_HOUR` per session and per address. A refused run gets a plain JSON error.
 2. The app creates a microVM from `RUNNER_IMAGE` (or the built-in image for the language) with `network: 'deny'`, 1 vCPU and 1 GiB of memory. It waits at most 45 seconds for it to start.
 3. It writes the snippet to `/workspace` and runs it with `python3 -u`, `node` or `bash`, with `RUN_TIMEOUT_SECONDS` as the command timeout. Each chunk of output is forwarded as a server-sent event. After 256 KiB of output the program is stopped.
 4. When the program exits, is killed, or the browser closes the connection, the app stops the microVM and records the result. The microVM's own timeout (boot time, run time and one more minute) stops it as well if the Function goes away first.
+
+### Sign-in
+
+Everyone signs in with the shared `RUNNER_PASSWORD`. The session cookie is HttpOnly, named `__Host-runner_session` over HTTPS, and holds the time it was issued: the server refuses it after 7 days, and changing the password signs everyone out. Every other app on `*.gigadrive.app` counts as the same site, so the app refuses any `POST` whose `Sec-Fetch-Site` header is present and not `same-origin` or whose `Origin` is another host, and reads only `application/json` bodies. A wrong password is answered after one second, and after 10 attempts in 15 minutes an address must wait.

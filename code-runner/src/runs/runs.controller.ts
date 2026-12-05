@@ -3,7 +3,7 @@ import type { Request, Response } from 'express';
 import { CurrentSession, SessionGuard } from '../auth/session.guard.js';
 import { clientIp, hashIp, type Session } from '../auth/session.js';
 import { config, LANGUAGES, type Language } from '../config.js';
-import { RunError, type RunEvent, RunnerService } from './runner.service.js';
+import { NotStartedError, RunError, type RunEvent, RunnerService } from './runner.service.js';
 import { UsageService } from './usage.service.js';
 
 function parseRunInput(body: unknown): { language: Language; code: string } {
@@ -67,7 +67,8 @@ export class RunsController {
     } catch (error) {
       const cancelled = disconnected.signal.aborted;
       if (!cancelled && !(error instanceof RunError)) this.logger.error(`Run ${runId} failed`, error);
-      await this.usage.finishRun(runId, cancelled ? 'cancelled' : 'failed', null, null).catch(() => undefined);
+      const status = error instanceof NotStartedError ? 'not_started' : cancelled ? 'cancelled' : 'failed';
+      await this.usage.finishRun(runId, status, null, null).catch(() => undefined);
       send('error', { message: error instanceof RunError ? error.message : 'The run failed. Try again.' });
     }
 

@@ -32,6 +32,9 @@ export interface RunOutcome {
 /** An error whose message is safe and useful to show the person who started the run. */
 export class RunError extends Error {}
 
+/** The run never got a microVM, so it does not count toward the hourly limit. */
+export class NotStartedError extends RunError {}
+
 /**
  * Runs one snippet in a fresh microVM with outbound traffic turned off, streams its output,
  * and stops the microVM when the run ends, whatever ended it.
@@ -124,26 +127,26 @@ export class RunnerService {
       });
     } catch (error) {
       if (bootTimeout.aborted) {
-        throw new RunError(`The microVM did not start within ${config.bootTimeoutSeconds} seconds. Try again shortly.`);
+        throw new NotStartedError(`The microVM did not start within ${config.bootTimeoutSeconds} seconds. Try again shortly.`);
       }
       if (signal.aborted) throw error;
       if (error instanceof AuthenticationError) {
-        throw new RunError('No Gigadrive credential was found. Locally, set the API key variables from .env.example.');
+        throw new NotStartedError('No Gigadrive credential was found. Locally, set the API key variables from .env.example.');
       }
       if (error instanceof MicroVmQuotaExceededError) {
-        throw new RunError('Every microVM slot of this organization is in use. Try again in a minute.');
+        throw new NotStartedError('Every microVM slot of this organization is in use. Try again in a minute.');
       }
       if (error instanceof MicroVmImageNotReadyError) {
-        throw new RunError(`The image "${image}" is still building. Try again when its build has finished.`);
+        throw new NotStartedError(`The image "${image}" is still building. Try again when its build has finished.`);
       }
       if (error instanceof MicroVmStartError) {
-        throw new RunError(`The microVM could not start (${error.stopReason ?? error.status}). Try again.`);
+        throw new NotStartedError(`The microVM could not start (${error.stopReason ?? error.status}). Try again.`);
       }
       if (error instanceof ApiError && (error.status === 404 || error.status === 400)) {
-        throw new RunError(`The image "${image}" could not be used: ${error.message}`);
+        throw new NotStartedError(`The image "${image}" could not be used: ${error.message}`);
       }
       this.logger.error(`Creating a ${language} microVM failed`, error);
-      throw new RunError('The microVM could not be created. Try again.');
+      throw new NotStartedError('The microVM could not be created. Try again.');
     }
   }
 }

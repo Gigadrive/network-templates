@@ -19,6 +19,11 @@ const statements = [
   )`,
   'CREATE INDEX IF NOT EXISTS runs_session_started ON runs (session_id, started_at)',
   'CREATE INDEX IF NOT EXISTS runs_ip_started ON runs (ip_hash, started_at)',
+  // Runs left as running by a Function that died long ago would block the unique index below.
+  `UPDATE runs SET status = 'failed' WHERE status = 'running' AND started_at < ${Date.now() - 600_000}`,
+  // At most one run in progress per session, enforced by the database itself.
+  `CREATE UNIQUE INDEX IF NOT EXISTS runs_one_running_per_session ON runs (session_id) WHERE status = 'running'`,
+  `CREATE INDEX IF NOT EXISTS runs_running_by_ip ON runs (ip_hash) WHERE status = 'running'`,
   `CREATE TABLE IF NOT EXISTS sign_in_failures (
     ip_hash TEXT NOT NULL,
     at INTEGER NOT NULL

@@ -11,8 +11,8 @@ import {
   Res,
   ServiceUnavailableException,
   UnauthorizedException,
-  UnsupportedMediaTypeException,
 } from '@nestjs/common';
+import { setTimeout as sleep } from 'node:timers/promises';
 import type { Request, Response } from 'express';
 import { config, imageFor, LANGUAGES } from '../config.js';
 import { UsageService } from '../runs/usage.service.js';
@@ -42,7 +42,6 @@ export class AuthController {
   @Post('sign-in')
   @HttpCode(HttpStatus.NO_CONTENT)
   async signIn(@Req() req: Request, @Res({ passthrough: true }) res: Response, @Body() body: unknown) {
-    if (!req.is('application/json')) throw new UnsupportedMediaTypeException('Send the request as application/json');
     if (!config.password) {
       throw new ServiceUnavailableException('Sign-in is turned off until RUNNER_PASSWORD is set for this app.');
     }
@@ -51,14 +50,17 @@ export class AuthController {
       throw new BadRequestException('Enter the access password.');
     }
 
-    const ipHash = hashIp(clientIp(req));
-    if (await this.usage.signInBlocked(ipHash)) {
+    // The attempt is recorded as a failure before the password is checked, and counted in the
+    // same step, so parallel guesses cannot get past the limit. A right password removes it.
+    const attempt = await this.usage.recordSignInAttempt(hashIp(clientIp(req)));
+    if (attempt.blocked) {
       throw new HttpException('Too many wrong passwords. Try again in 15 minutes.', HttpStatus.TOO_MANY_REQUESTS);
     }
     if (!passwordMatches(password)) {
-      await this.usage.recordSignInFailure(ipHash);
+      await sleep(1000);
       throw new UnauthorizedException('That password is not right.');
     }
+    await this.usage.forgetSignInAttempt(attempt.id);
     startSession(req, res);
   }
 
