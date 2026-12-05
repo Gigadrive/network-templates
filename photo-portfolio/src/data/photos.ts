@@ -32,7 +32,8 @@ export interface Exif {
 
 export interface Credit {
   author: string;
-  licence: 'CC0 1.0' | 'Public domain';
+  /** Shown as written, such as "CC0 1.0", "CC BY 4.0" or "All rights reserved". */
+  licence: string;
   /** The page the original came from. */
   sourceUrl: string;
 }

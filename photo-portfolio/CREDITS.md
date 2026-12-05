@@ -4,8 +4,8 @@ Every photograph in `photos/` comes from Wikimedia Commons, where its author rel
 [Creative Commons CC0 1.0 Universal Public Domain Dedication](https://creativecommons.org/publicdomain/zero/1.0/).
 CC0 asks for no attribution; the authors are named here and on the site anyway.
 
-The files in this repository are scaled down from the originals to 2400 pixels on the long edge and
-re-saved as JPEG so each stays under 1.5 MB. Nothing else was changed.
+The files in this repository are scaled down from the originals to 2000 pixels on the longer side
+and re-saved as JPEG so each stays under 500 KB. Nothing else was changed.
 
 | File | Author | Licence | Source |
 | ---- | ------ | ------- | ------ |

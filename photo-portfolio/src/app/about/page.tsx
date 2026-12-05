@@ -23,7 +23,7 @@ export default function AboutPage() {
       </p>
 
       <h2>Photo credits</h2>
-      <p>Every photograph on this site is free of copyright restrictions. Each links to the page it came from.</p>
+      <p>{site.creditsNote}</p>
       {series.map((entry) => (
         <section key={entry.slug} className="credits">
           <h3>

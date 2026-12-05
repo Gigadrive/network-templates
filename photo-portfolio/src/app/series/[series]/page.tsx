@@ -8,6 +8,10 @@ import { getSeries, series } from '@/data/photos';
 
 type Params = { series: string };
 
+// The row height on wider screens (--row-height in globals.css) and how much a row may stretch.
+const ROW_HEIGHT = 300;
+const MAX_ROW_GROWTH = 1.65;
+
 // Every series is known at build time, so each page is prerendered and an unknown slug is a 404.
 export const dynamicParams = false;
 
@@ -39,23 +43,24 @@ export default async function SeriesPage({ params }: { params: Promise<Params> }
         <p className="series-description">{entry.description}</p>
       </header>
 
-      {entry.photos.length === 0 ? (
-        <p className="empty">This series has no photos yet.</p>
-      ) : (
-        // A justified grid: every tile keeps its photo's aspect ratio, and each row grows to fill the width.
-        <ul className="justified">
-          {entry.photos.map((photo, index) => (
-            <li
-              key={photo.slug}
-              className="tile"
-              style={{ '--ratio': photo.image.width / photo.image.height } as CSSProperties}
-            >
+      {/* A justified grid: every tile keeps its photo's aspect ratio, and each row grows to fill the width. */}
+      <ul className="justified">
+        {entry.photos.map((photo, index) => {
+          const ratio = photo.image.width / photo.image.height;
+          // A tile starts at the row height times its ratio and grows until its row is full, but never
+          // past the page width. 1.65 covers the sample photos at every screen width; raise it if
+          // your rows stretch further (a wide panorama next to a portrait can).
+          const widest = Math.ceil(ratio * ROW_HEIGHT * MAX_ROW_GROWTH);
+          return (
+            <li key={photo.slug} className="tile" style={{ '--ratio': ratio } as CSSProperties}>
               <Link href={`/series/${entry.slug}/${photo.slug}`} aria-label={photo.title}>
                 <Image
                   src={photo.image}
                   alt={photo.alt}
                   fill
-                  sizes="(max-width: 640px) 100vw, (max-width: 1024px) 60vw, 640px"
+                  // No bare "NNvw" term here: when Next.js sees one, it leaves the widths below
+                  // NN% of 640 px out of the srcset, and narrow portrait tiles would load 640 px files.
+                  sizes={`(max-width: 640px) calc(100vw - 32px), min(${widest}px, calc(min(100vw, 1440px) - 32px))`}
                   quality={70}
                   placeholder="blur"
                   preload={index < 2}
@@ -63,9 +68,9 @@ export default async function SeriesPage({ params }: { params: Promise<Params> }
                 <span className="tile-title">{photo.title}</span>
               </Link>
             </li>
-          ))}
-        </ul>
-      )}
+          );
+        })}
+      </ul>
     </div>
   );
 }

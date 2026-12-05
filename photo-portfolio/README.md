@@ -20,7 +20,7 @@ A photographer's portfolio in Next.js, where every photo is resized and re-encod
 ## Deploy
 
 ```bash
-git clone https://github.com/Gigadrive/network-templates.git
+git clone --depth 1 https://github.com/Gigadrive/network-templates.git
 cd network-templates/photo-portfolio
 npx gigadrive@latest login
 npx gigadrive@latest deploy
@@ -55,12 +55,15 @@ the production build.
   field holds. A series needs at least one photo, and its `cover` names the photo on the home page.
 - **Your name and words.** `src/data/site.ts` holds the site name, the home page line, the about
   text and the contact address.
+- **Your licence.** The sample photos are CC0. If yours are not, set each photo's `credit.licence`
+  in `src/data/photos.ts` to what applies (such as `All rights reserved`) and rewrite `creditsNote`
+  in `src/data/site.ts`, the sentence above the credit list on the about page.
 - **Your image policy.** Change `images` in `next.config.ts`. Keep it there rather than in a
   `gigadrive.yaml`, so the policy Next.js uses locally is the one the edge enforces.
 
-Keep originals at about 2400 pixels on the long edge, the largest width in the policy. A larger
-file only makes the repository and each resize heavier. Replacing a photo gives it a new hashed URL,
-so there is no image cache to purge.
+Keep each original at about 2000 pixels on its longer side and around 500 KB. The largest width in
+the policy is 2000, so a bigger file only makes the repository and every resize heavier. Replacing a
+photo gives it a new hashed URL, so there is no image cache to purge.
 
 ## How it works
 
@@ -68,7 +71,7 @@ so there is no image cache to purge.
 next.config.ts                     the image policy: widths, qualities, formats, cache lifetime
 photos/                            the full-size JPEGs (credits in CREDITS.md)
 src/data/photos.ts                 every series and photo, with captions and EXIF details, typed
-src/data/site.ts                   site name, about text and contact address
+src/data/site.ts                   site name, about text, credits note and contact address
 src/app/page.tsx                   home: one card per series
 src/app/series/[series]/page.tsx   a series as a justified grid
 src/app/series/[series]/[photo]/   one photo with its caption, details, credit and previous/next
@@ -81,8 +84,8 @@ each photo through `next/image` with a `sizes` hint, so the browser picks one wi
 for its screen and pixel density:
 
 1. The browser requests `/_gigadrive/image/<source>/<file>?width=828&quality=70`.
-2. If it accepts AVIF, the edge redirects it to the same URL with `&format=avif`; otherwise it
-   answers in WebP directly.
+2. If it accepts AVIF, the edge redirects it to the same URL with `&format=avif`. Otherwise it
+   answers directly in WebP if the browser accepts it, and in JPEG if not.
 3. The edge reads the original from the deployment's assets, resizes and re-encodes it, and the CDN
    keeps the result, one entry per width, quality and format.
 

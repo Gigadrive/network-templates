@@ -42,7 +42,9 @@ export default async function PhotoPage({ params }: { params: Promise<Params> })
           src={image}
           alt={photo.alt}
           // The photo is as wide as its column or as wide as the screen height allows, whichever is less.
-          sizes={`(max-width: 1024px) min(100vw, calc(100vh * ${ratio})), min(calc(100vw - 440px), calc((100vh - 140px) * ${ratio}))`}
+          // On wide screens the column is the 1440 px page minus 2 × 48 px gutters, the 340 px sidebar
+          // and the 40 px gap; see .photo-view in globals.css.
+          sizes={`(max-width: 1024px) min(100vw, calc(100vh * ${ratio})), min(calc(min(100vw, 1440px) - 476px), calc((100vh - 140px) * ${ratio}))`}
           quality={85}
           placeholder="blur"
           preload
