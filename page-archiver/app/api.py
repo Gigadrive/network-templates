@@ -17,6 +17,10 @@ class ApiError(Exception):
     """The API could not be reached, or refused the request."""
 
 
+class CredentialError(ApiError):
+    """The token request refused the client ID and secret."""
+
+
 http = httpx.Client(timeout=httpx.Timeout(20.0, connect=10.0))
 
 _token_lock = threading.Lock()
@@ -37,6 +41,11 @@ def access_token() -> str:
             )
         except httpx.HTTPError as error:
             raise ApiError(f"The token request failed: {error.__class__.__name__}.") from error
+        if response.status_code in (400, 401, 403):
+            raise CredentialError(
+                "The API refused the app's credential: it is invalid or has expired. A deployed app gets a"
+                " new one with its next deployment; on your machine, create a new API key for .env."
+            )
         if response.status_code != 200:
             raise ApiError(f"The token request answered {response.status_code}.")
         body = response.json()

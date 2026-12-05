@@ -20,11 +20,12 @@ BUCKET = "archive"
 QUEUE_NAME = "archive"
 
 # Limits. Each queue delivery archives one page and must answer within the queue's visibility
-# timeout (25 seconds) minus one: FETCH_TIMEOUT for the page, and a few seconds for the bucket.
+# timeout (25 seconds) minus one. FETCH_TIMEOUT covers the whole fetch: the lookup, connecting, and
+# every redirect. That leaves about 14 seconds for the bucket, which usually takes 5 to 8.
 MAX_PAGES = 50
 MAX_PAGE_BYTES = 5 * 1024 * 1024
 MAX_REDIRECTS = 5
-FETCH_TIMEOUT = 12.0
+FETCH_TIMEOUT = 10.0
 USER_AGENT = "Mozilla/5.0 (compatible; PageArchiver/1.0; +https://github.com/Gigadrive/network-templates)"
 
 

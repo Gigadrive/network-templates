@@ -9,13 +9,13 @@ from datetime import date, datetime, timezone
 from pathlib import Path
 from urllib.parse import parse_qs, quote, urlsplit
 
-from fastapi import FastAPI, Request
+from fastapi import FastAPI, HTTPException, Request
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
-from . import archiver, auth, config, queue, storage
+from . import api, archiver, auth, config, queue, storage
 
 HERE = Path(__file__).parent
 PAGE_ID = re.compile(r"^[0-9a-f]{12}$")
@@ -94,7 +94,11 @@ async def form_fields(request: Request) -> dict[str, str]:
     if request.headers.get("content-type", "").split(";")[0].strip() != "application/x-www-form-urlencoded":
         return {}
     body = (await request.body()).decode(errors="replace")
-    return {key: values[0] for key, values in parse_qs(body, max_num_fields=10).items()}
+    try:
+        fields = parse_qs(body, max_num_fields=10)
+    except ValueError as error:  # More fields than any form here has.
+        raise HTTPException(400, "Too many form fields.") from error
+    return {key: values[0] for key, values in fields.items()}
 
 
 def find_page(page_id: str) -> dict | None:
@@ -134,6 +138,8 @@ def months_for(days: list[dict], limit: int = 12) -> list[dict]:
 
 @app.exception_handler(storage.StorageError)
 async def storage_unavailable(request: Request, error: storage.StorageError):
+    if isinstance(error.__cause__, api.CredentialError):
+        return render(request, "message.html", 502, title="The app's credential was refused", message=str(error))
     return render(
         request,
         "message.html",
@@ -193,7 +199,9 @@ async def login(request: Request):
 @app.post("/logout")
 def logout():
     response = RedirectResponse("/login", status_code=303)
-    response.delete_cookie(auth.COOKIE_NAME)
+    # A browser only removes a cookie when the removal carries the same attributes. A __Host- cookie
+    # is always Secure, so a removal without Secure would be ignored.
+    response.delete_cookie(auth.COOKIE_NAME, path="/", httponly=True, samesite="lax", secure=bool(config.DEPLOYMENT_ID))
     return response
 
 

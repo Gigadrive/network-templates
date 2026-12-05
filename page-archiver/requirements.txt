@@ -1,4 +1,4 @@
-# Direct dependencies: fastapi, uvicorn, httpx, jinja2.
+# Direct dependencies: fastapi, uvicorn, httpx (and its httpcore), jinja2.
 # Every package is pinned, including the ones they pull in, so each build installs the same set.
 annotated-doc==0.0.7
 annotated-types==0.8.0

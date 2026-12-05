@@ -1,4 +1,4 @@
-"""Fetching pages, extracting their text, and the archive run itself."""
+"""Fetching pages, extracting their text, and saving one page's copy."""
 
 import difflib
 import hashlib
@@ -12,6 +12,7 @@ from datetime import datetime, timezone
 from html.parser import HTMLParser
 from urllib.parse import urljoin, urlsplit, urlunsplit
 
+import httpcore
 import httpx
 
 from . import config, storage
@@ -74,7 +75,7 @@ def normalize_url(raw: str) -> str:
         literal = ipaddress.ip_address(host)
     except ValueError:
         literal = None
-    if literal is not None and not literal.is_global:
+    if literal is not None and not is_public_address(literal):
         raise InvalidUrl("Private and local network addresses cannot be archived.")
     if literal is None and ("." not in host or host.endswith((".localhost", ".local", ".internal"))):
         raise InvalidUrl("Use a public host name, such as example.com.")
@@ -84,20 +85,117 @@ def normalize_url(raw: str) -> str:
     return urlunsplit((parts.scheme, netloc, parts.path or "/", parts.query, ""))
 
 
-def ensure_public_host(url: str) -> None:
-    """Refuse a host whose name resolves to a private or local address."""
-    parts = urlsplit(url)
-    port = parts.port or (443 if parts.scheme == "https" else 80)
+# Addresses that are public but hand the connection to a private one: IPv6 that carries an IPv4
+# address (NAT64, 6to4, Teredo). IPv4-mapped addresses are checked as the IPv4 address inside.
+TUNNELED_NETWORKS = [
+    ipaddress.ip_network(network) for network in ("64:ff9b::/96", "64:ff9b:1::/48", "2002::/16", "2001::/32")
+]
+
+
+def is_public_address(address: ipaddress.IPv4Address | ipaddress.IPv6Address) -> bool:
+    if isinstance(address, ipaddress.IPv6Address):
+        if address.ipv4_mapped:
+            return is_public_address(address.ipv4_mapped)
+        if any(address in network for network in TUNNELED_NETWORKS):
+            return False
+    return address.is_global and not address.is_multicast
+
+
+_resolver = ThreadPoolExecutor(max_workers=4)
+
+
+def resolve_public(host: str, port: int, deadline: float) -> str:
+    """Resolve a host name once, refuse it unless every address is public, and return one of them.
+
+    The fetch then connects to exactly this address, so a second lookup that answers with a private
+    address (DNS rebinding) never takes place.
+    """
+    lookup = _resolver.submit(socket.getaddrinfo, host, port, proto=socket.IPPROTO_TCP)
     try:
-        addresses = socket.getaddrinfo(parts.hostname, port, proto=socket.IPPROTO_TCP)
-    except socket.gaierror as error:
-        raise FetchError(f"The host name {parts.hostname} does not resolve.") from error
-    for *_, sockaddr in addresses:
-        if not ipaddress.ip_address(sockaddr[0].split("%")[0]).is_global:
-            raise FetchError(f"{parts.hostname} points at a private network address.")
+        found = lookup.result(timeout=max(0.0, deadline - time.monotonic()))
+    except TimeoutError as error:
+        raise FetchError(f"Looking up {host} took too long.") from error
+    except (OSError, UnicodeError) as error:
+        raise FetchError(f"The host name {host} does not resolve.") from error
+    addresses = [ipaddress.ip_address(sockaddr[0].split("%")[0]) for *_, sockaddr in found]
+    if not addresses:
+        raise FetchError(f"The host name {host} does not resolve.")
+    if not all(is_public_address(address) for address in addresses):
+        raise FetchError(f"{host} points at a private network address.")
+    return str(addresses[0])
 
 
 # Fetching ---------------------------------------------------------------------------------------
+
+
+class _DeadlineStream(httpcore.NetworkStream):
+    """A connection whose every read, write and TLS handshake ends by the fetch's deadline."""
+
+    def __init__(self, stream: httpcore.NetworkStream, deadline: float) -> None:
+        self._stream = stream
+        self._deadline = deadline
+
+    def _left(self, timeout: float | None, error: type[Exception]) -> float:
+        left = self._deadline - time.monotonic()
+        if left <= 0:
+            raise error("The fetch ran out of time.")
+        return left if timeout is None else min(timeout, left)
+
+    def read(self, max_bytes: int, timeout: float | None = None) -> bytes:
+        return self._stream.read(max_bytes, self._left(timeout, httpcore.ReadTimeout))
+
+    def write(self, buffer: bytes, timeout: float | None = None) -> None:
+        self._stream.write(buffer, self._left(timeout, httpcore.WriteTimeout))
+
+    def close(self) -> None:
+        self._stream.close()
+
+    def start_tls(self, ssl_context, server_hostname: str | None = None, timeout: float | None = None):
+        left = self._left(timeout, httpcore.ConnectTimeout)
+        return _DeadlineStream(self._stream.start_tls(ssl_context, server_hostname, left), self._deadline)
+
+    def get_extra_info(self, info: str):
+        return self._stream.get_extra_info(info)
+
+
+class _PinnedBackend(httpcore.NetworkBackend):
+    """Opens connections to the address resolve_public checked, never to a fresh lookup.
+
+    httpcore still sends the host name in the Host header and as the TLS server name, and checks
+    the certificate against it.
+    """
+
+    def __init__(self, deadline: float) -> None:
+        self.deadline = deadline
+        self.addresses: dict[str, str] = {}
+        self._backend = httpcore.SyncBackend()
+
+    def connect_tcp(self, host, port, timeout=None, local_address=None, socket_options=None):
+        address = self.addresses.get(host)
+        if address is None:
+            raise httpcore.ConnectError(f"{host} was not checked before connecting.")
+        left = self.deadline - time.monotonic()
+        if left <= 0:
+            raise httpcore.ConnectTimeout("The fetch ran out of time.")
+        stream = self._backend.connect_tcp(
+            address, port, timeout=left if timeout is None else min(timeout, left),
+            local_address=local_address, socket_options=socket_options,
+        )
+        return _DeadlineStream(stream, self.deadline)
+
+    def connect_unix_socket(self, path, timeout=None, socket_options=None):
+        raise httpcore.ConnectError("Unix sockets are not used.")
+
+    def sleep(self, seconds: float) -> None:
+        time.sleep(seconds)
+
+
+class _PinnedTransport(httpx.HTTPTransport):
+    def __init__(self, backend: _PinnedBackend) -> None:
+        super().__init__(trust_env=False)
+        # httpx has no option for a network backend, so the pool it built is swapped for one that
+        # uses ours, with the same certificate checks httpx makes by default.
+        self._pool = httpcore.ConnectionPool(ssl_context=httpx.create_ssl_context(), network_backend=backend)
 
 
 @dataclass
@@ -110,18 +208,28 @@ class Fetched:
 
 
 def fetch(url: str) -> Fetched:
-    """GET a page, following up to five redirects, and refuse anything over the size limit."""
+    """GET a page, following up to five redirects, within one deadline for the whole fetch."""
     deadline = time.monotonic() + config.FETCH_TIMEOUT
+    too_slow = f"The page did not finish loading within {config.FETCH_TIMEOUT:.0f} seconds."
+    backend = _PinnedBackend(deadline)
     headers = {
         "User-Agent": config.USER_AGENT,
         "Accept": "text/html,application/xhtml+xml,text/plain;q=0.9,*/*;q=0.5",
     }
-    timeout = httpx.Timeout(config.FETCH_TIMEOUT, connect=10.0)
-    with httpx.Client(headers=headers, timeout=timeout, follow_redirects=False) as http:
+    with httpx.Client(
+        transport=_PinnedTransport(backend),
+        headers=headers,
+        timeout=config.FETCH_TIMEOUT,
+        follow_redirects=False,
+        trust_env=False,
+    ) as http:
         for _ in range(config.MAX_REDIRECTS + 1):
-            ensure_public_host(url)
+            target = httpx.URL(url)
+            host = target.raw_host.decode("ascii")
+            if host not in backend.addresses:
+                backend.addresses[host] = resolve_public(host, target.port or (443 if target.scheme == "https" else 80), deadline)
             try:
-                with http.stream("GET", url) as response:
+                with http.stream("GET", target) as response:
                     if response.is_redirect:
                         location = response.headers.get("location", "")
                         try:
@@ -143,8 +251,6 @@ def fetch(url: str) -> Fetched:
                         received += len(chunk)
                         if received > config.MAX_PAGE_BYTES:
                             raise FetchError("The page is larger than 5 MB.")
-                        if time.monotonic() > deadline:
-                            raise FetchError("The page took longer than 12 seconds to download.")
                         chunks.append(chunk)
                     return Fetched(
                         final_url=url,
@@ -154,7 +260,7 @@ def fetch(url: str) -> Fetched:
                         body=b"".join(chunks),
                     )
             except httpx.TimeoutException as error:
-                raise FetchError("The server did not answer within 12 seconds.") from error
+                raise FetchError(too_slow) from error
             except httpx.HTTPError as error:
                 raise FetchError(f"The request failed: {error.__class__.__name__}.") from error
     raise FetchError("The page redirected more than five times.")
@@ -268,9 +374,9 @@ def archive_page(page: dict, day: str) -> dict:
         "lines_added": 0,
         "lines_removed": 0,
     }
-    # Compare with the copy this one follows: today's earlier copy when the page is archived again
-    # the same day, otherwise the last earlier day's.
-    previous = today if today and today["status"] != "failed" else (earlier[-1] if earlier else None)
+    # Compare with the last earlier day's copy, also when the page is archived again the same day,
+    # so the day's status always says what changed since the day before.
+    previous = earlier[-1] if earlier else None
     if previous:
         stored = storage.get_bytes(f"{storage.day_prefix(page['id'], previous['day'])}text.txt")
         diff = changes_between(stored.decode(errors="replace") if stored else "", text)

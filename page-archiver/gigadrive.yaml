@@ -25,10 +25,11 @@ services:
       # Up to three pages are fetched at once. Messages for one page share an ordering group, so
       # two runs of the same page never overlap.
       concurrency: 3
-      # A delivery must answer within this minus one second. One page takes at most 12 seconds to
-      # fetch plus a few seconds to store, and the Function stops at 30 seconds.
+      # A delivery must answer within this minus one second. One page's whole fetch stops at 10
+      # seconds, storing it takes a few more, and the Function stops at 30 seconds.
       visibilityTimeout: 25s
-      # A delivery that fails three times stays in the queue's dead letters, where the console shows why.
+      # A page that cannot be fetched is recorded as failed and not retried. A delivery that cannot
+      # reach the bucket is retried, and after three attempts stays in the dead letters.
       maxAttempts: 3
       schedules:
         # Queues one message per watched page, each of which saves that page's copy for the day.

@@ -134,17 +134,25 @@ queued once per night, and repeated clicks on **Archive now** within a minute qu
 messages for a page share an ordering group, so two copies of one page are never saved at once.
 
 Each page message is its own delivery, up to three at a time. It fetches the page, following up to
-five redirects, and gives up after 12 seconds. It refuses private network addresses, anything that
-is not HTML, text, JSON or XML, and anything over 5 MB. Storing the copy takes a few seconds more,
-well inside the 30 seconds a request may take and the queue's 25 second `visibilityTimeout`. A page
-that fails three times stays in the queue's dead letters, where the console shows its error.
+five redirects, and gives up when the whole fetch, lookups and redirects included, passes 10
+seconds. It refuses private network addresses, anything that is not HTML, text, JSON or XML, and
+anything over 5 MB. Each host name is looked up once, every address it returns must be public, and
+the app connects to that checked address, so a name that answers differently the second time cannot
+point the fetch at a private network. Storing the copy takes a few seconds more, well inside the 30
+seconds a request may take and the queue's 25 second `visibilityTimeout`.
+
+A page that cannot be fetched, such as one that answers 404 or times out, is recorded as **Failed**
+for that day and the delivery succeeds, so it is not retried until the next run. The queue retries a
+delivery only when the bucket cannot be read or written, or the delivery itself runs out of time;
+after three attempts the message stays in the queue's dead letters, where the console shows its
+error.
 
 A saved copy is two files under `archive/<page>/<day>/` in the bucket: the page exactly as the
-server sent it, and its readable text. The delivery compares that text with the page's copy before
-and records the lines added and removed in `index/<page>.json`, which the calendar and the lists
-read, and the changed lines in `changes.txt` next to the copy. A day holds one copy per page:
-archiving again the same day replaces it and compares with the copy it replaces, and a failed fetch
-never replaces a copy saved earlier that day. The list of pages is `pages.json`. Copies stay until
+server sent it, and its readable text. The delivery compares that text with the page's copy from
+the last earlier day and records the lines added and removed in `index/<page>.json`, which the
+calendar and the lists read, and the changed lines in `changes.txt` next to the copy. A day holds one
+copy per page: archiving again the same day replaces it, still compared with the day before, and a
+failed fetch never replaces a copy saved earlier that day. The list of pages is `pages.json`. Copies stay until
 you delete them from the bucket in the console.
 
 The **Page** view shows a copy in a sandboxed frame. The app serves it with a content security
