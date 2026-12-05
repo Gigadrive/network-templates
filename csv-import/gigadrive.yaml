@@ -1,0 +1,31 @@
+version: 4
+
+services:
+  storage:
+    buckets:
+      # Private: uploads and results are read only through signed URLs the app mints.
+      imports: ~
+  databases:
+    # One row per job: its status, progress and counts.
+    main: ~
+  queues:
+    csv-jobs:
+      # Each message is a signed POST to this path, and the delivery lasts as long as the job.
+      consumer: /api/queues/csv-jobs
+      # Above the longest job the app lets itself run, and below max_duration (8 hours).
+      visibilityTimeout: 7.5h
+      # A crash or a lost connection is retried twice; a file that cannot be imported is not.
+      maxAttempts: 3
+      # One job at a time, so a big file has the Function's memory to itself.
+      concurrency: 1
+
+functions:
+  # A functions entry replaces the NestJS preset's, so the entrypoint, runtime and memory are
+  # restated in full next to the longer max_duration a job needs.
+  dist/main.js:
+    runtime: node-22
+    # The duplicate check and the result files in /tmp live in memory.
+    memory: 2048
+    max_duration: 28800
+    # Stylesheet and browser bundle, served under /assets.
+    includeFiles: public/**

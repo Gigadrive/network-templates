@@ -1,0 +1,10 @@
+.gigadrive/
+node_modules/
+dist/
+public/app.js
+.env
+local.db
+local.db-*
+*.cleaned.csv
+*.errors.csv
+.DS_Store

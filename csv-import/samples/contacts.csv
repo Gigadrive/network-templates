@@ -1,0 +1,201 @@
+E-mail,First Name,Surname,Company,Phone,Country,Notes
+Clara.silva@kranich-software.example,Clara,Silva,Kranich Software,+49 30 5474689,PL,
+bea.lange@hanse-textil.example,Bea,Lange,Hanse Textil,0049 89-408715,CH,
+nora.hoffmann@atlas-freight.example,Nora,Hoffmann,Atlas Freight,,IT,renewal due Q3
+tara.jansen@kranich-software.example,Tara,Jansen,Kranich Software,+31 20 920 6915,IT,
+udo.weber@hanse-textil.example,Udo,Weber,Hanse Textil,+31 20 417 6661,it,renewal due Q3
+emil.graf@sonnenberg-bau.example,Emil,Graf,Sonnenberg Bau,+31 20 621 8352,de,
+quentin.becker@northwind-traders.example,Quentin,Becker,Northwind Traders,+49 30 8497558,NL,
+ben.dietrich@sonnenberg-bau.example,Ben,Dietrich,Sonnenberg Bau,,AT,renewal due Q3
+olga.ulrich@atlas-freight.example,  Olga,Ulrich,Atlas Freight,+31 20 187 8507,ES,renewal due Q3
+Karim.ortiz@hanse-textil.example,Karim,Ortiz,Hanse Textil,+49 30 1994557,CH,
+Oskar.petersen@meridian-health.example,Oskar,Petersen,Meridian Health,+43 1 9861288,DK,
+Lena.weber@fjord-analytics.example,Lena,Weber,Fjord Analytics,0049 89-437554,PL,
+dana.keller@kranich-software.example,Dana,Keller,Kranich Software,+49 30 7591639,FR,renewal due Q3
+felix.lange@vireo-labs.example,Felix,Lange,Vireo Labs,,DE,
+clara.engel@meridian-health.example,Clara,Engel,Meridian Health,,PL,
+Pia.vogel@fjord-analytics.example,Pia,Vogel,Fjord Analytics,+49 30 6919668,BE,
+pia.weber@blue-harbor-studio.example,Pia,Weber,Blue Harbor Studio,+49 30 1398671,NL,met at trade fair
+ines.ortiz@northwind-traders.example,Ines,Ortiz,Northwind Traders,+49 30 4745655,BE,met at trade fair
+quentin.weber@hanse-textil.example,Quentin,Weber,Hanse Textil,+43 1 4242305,SE,prefers email
+Carlos.ortiz@meridian-health.example,Carlos,Ortiz,Meridian Health,0049 89-319775,NL,
+Udo.dietrich@fjord-analytics.example,Udo,Dietrich,Fjord Analytics,0049 89-657886,nl,
+Ivan.zimmermann@okapi-design.example,Ivan,Zimmermann,Okapi Design,,dk,
+UDO.WEBER@HANSE-TEXTIL.EXAMPLE,Lukas,Quast,Kranich Software,,PT,prefers email
+rosa.zimmermann@northwind-traders.example,Rosa,Zimmermann,Northwind Traders,+43 1 7883762,SE,
+tara.ivanova@vireo-labs.example,Tara,Ivanova,Vireo Labs,+43 1 3592000,PT,
+oskar.meyer@okapi-design.example,Oskar,Meyer,Okapi Design,+49 30 6113933,PT,
+carlos.engel@lindenhof-logistik.example,Carlos,Engel,Lindenhof Logistik,0049 89-999523,PT,"newsletter, opted in"
+clara.dietrich@lindenhof-logistik.example,Clara,Dietrich,Lindenhof Logistik,,ES,
+Simon.becker@fjord-analytics.example,Simon,Becker,Fjord Analytics,,IT,prefers email
+katrin.petersen@vireo-labs.example,Katrin,Petersen,Vireo Labs,+31 20 247 7027,it,met at trade fair
+olga.keller@fjord-analytics.example,Olga,Keller,Fjord Analytics,+31 20 506 8645,de,prefers email
+sven.dietrich@hanse-textil.example,  Sven,Dietrich,Hanse Textil,,DE,"newsletter, opted in"
+olga.ivanova@alpenrot-foods.example,Olga,Ivanova,Alpenrot Foods,+31 20 201 9146,de,
+julia.zimmermann@northwind-traders.example,Julia,Zimmermann,Northwind Traders,+43 1 7649049,PT,met at trade fair
+Lena.costa@meridian-health.example,Lena,Costa,Meridian Health,+43 1 2696646,DK,renewal due Q3
+sven.fischer@fjord-analytics.example,Sven,Fischer,Fjord Analytics,,ES,
+ben.engel@vireo-labs.example,Ben,Engel,Vireo Labs,+31 20 668 7739,BE,met at trade fair
+goran.vogel@okapi-design.example,Goran,Vogel,Okapi Design,,ch,met at trade fair
+rosa.brandt@blue-harbor-studio.example,Rosa,Brandt,Blue Harbor Studio,,de,prefers email
+Mara.brandt@vireo-labs.example,Mara,Brandt,Vireo Labs,,AT,"newsletter, opted in"
+Felix.meyer@alpenrot-foods.example,Felix,Meyer,Alpenrot Foods,+49 30 6397219,ES,
+udo.petersen@fjord-analytics.example,Udo,Petersen,Fjord Analytics,+49 30 2558048,FR,renewal due Q3
+theo.graf@okapi-design.example,Theo,Graf,Okapi Design,,DE,met at trade fair
+nils.silva@kranich-software.example,Nils,Silva,Kranich Software,+31 20 495 4181,pt,"newsletter, opted in"
+elena.kowalski@atlas-freight.example,Elena,Kowalski,Atlas Freight,0049 89-493217,ES,
+mateo.silva@sonnenberg-bau.example,Mateo,Silva,Sonnenberg Bau,+31 20 548 8758,ES,
+theo.fischer@northwind-traders.example,Theo,Fischer,Northwind Traders,0049 89-741590,pl,
+Mateo.dietrich@meridian-health.example,Mateo,Dietrich,Meridian Health,+31 20 546 6147,IT,
+clara.brandt@okapi-design.example,  Clara,Brandt,Okapi Design,,BE,met at trade fair
+greta.silva@vireo-labs.example,Greta,Silva,Vireo Labs,+31 20 150 6081,FR,"newsletter, opted in"
+pia.keller@meridian-health.example,  Pia,Keller,Meridian Health,+49 30 6028837,ES,"newsletter, opted in"
+david.zimmermann@alpenrot-foods.example,David,Zimmermann,Alpenrot Foods,,BE,"newsletter, opted in"
+helga.becker@okapi-design.example,Helga,Becker,Okapi Design,+31 20 502 9315,se,prefers email
+nils.costa@vireo-labs.example,Nils,Costa,Vireo Labs,0049 89-354149,IT,
+udo.ivanova@vireo-labs.example,Udo,Ivanova,Vireo Labs,,CH,met at trade fair
+Felix.albers@kranich-software.example,Felix,Albers,Kranich Software,+31 20 540 3803,AT,
+emil.quast@atlas-freight.example,  Emil,Quast,Atlas Freight,,IT,
+ben.thiel@northwind-traders.example,Ben,Thiel,Northwind Traders,+43 1 6251056,DE,renewal due Q3
+paul.vogel@northwind-traders.example,Paul,Vogel,Northwind Traders,+49 30 1536113,FR,
+bea.schulz@okapi-design.example,Bea,Schulz,Okapi Design,+43 1 8495203,pl,met at trade fair
+felix.ulrich@meridian-health.example,Felix,Ulrich,Meridian Health,0049 89-137633,PT,renewal due Q3
+lukas.rossi@alpenrot-foods.example,Lukas,Rossi,Alpenrot Foods,0049 89-620995,DK,met at trade fair
+julia.schulz@vireo-labs.example,Julia,Schulz,Vireo Labs,+43 1 9439413,se,
+ivan.novak@lindenhof-logistik.example,Ivan,Novak,Lindenhof Logistik,+31 20 865 1935,at,"newsletter, opted in"
+goran.dietrich@vireo-labs.example,Goran,Dietrich,Vireo Labs,+49 30 1817896,nl,
+rita.jansen@sonnenberg-bau.example,  Rita,Jansen,Sonnenberg Bau,+43 1 7016502,es,prefers email
+rita.weber@okapi-design.example,Rita,Weber,Okapi Design,0049 89-104717,ES,renewal due Q3
+lukas.ortiz@lindenhof-logistik.example,  Lukas,Ortiz,Lindenhof Logistik,+43 1 9773096,IT,renewal due Q3
+mateo.fischer@hanse-textil.example,  Mateo,Fischer,Hanse Textil,,CH,
+Mateo.engel@okapi-design.example,Mateo,Engel,Okapi Design,+49 30 3394971,DE,
+katrin.kowalski@kranich-software.example,Katrin,Kowalski,Kranich Software,,CH,
+simon.albers@blue-harbor-studio.example,Simon,Albers,Blue Harbor Studio,+49 30 1240855,it,
+tara.quast@okapi-design.example,Tara,Quast,Okapi Design,+31 20 991 7458,CH,
+sven.albers@alpenrot-foods.example,Sven,Albers,Alpenrot Foods,0049 89-995804,DE,
+zoe.yilmaz@vireo-labs.example,  Zoe,Yilmaz,Vireo Labs,+49 30 2294694,PL,met at trade fair
+bea.fischer@northwind-traders.example,Bea,Fischer,Northwind Traders,,SE,
+ivan.brandt@kranich-software.example,Ivan,Brandt,Kranich Software,+49 30 9656264,ES,"newsletter, opted in"
+hannes.ortiz@alpenrot-foods.example,Hannes,Ortiz,Alpenrot Foods,+49 30 6338645,AT,
+nora.silva@meridian-health.example,Nora,Silva,Meridian Health,+31 20 246 8447,fr,met at trade fair
+katrin.silva@kranich-software.example,Katrin,Silva,Kranich Software,+49 30 5079783,BE,
+david.thiel@sonnenberg-bau.example,David,Thiel,Sonnenberg Bau,+43 1 1193200,NL,
+anna.albers@alpenrot-foods.example,  Anna,Albers,Alpenrot Foods,+43 1 4472407,DK,
+,Rita,Becker,Blue Harbor Studio,+49 30 6919390,BE,renewal due Q3
+jonas.brandt@blue-harbor-studio.example,Jonas,Brandt,Blue Harbor Studio,+31 20 234 3654,PL,met at trade fair
+tara.vogel@lindenhof-logistik.example,Tara,Vogel,Lindenhof Logistik,+31 20 726 1010,at,"newsletter, opted in"
+helga.dietrich@northwind-traders.example,Helga,Dietrich,Northwind Traders,+31 20 865 5547,SE,renewal due Q3
+Sven.quast@kranich-software.example,Sven,Quast,Kranich Software,+49 30 2461609,ES,
+olga.weber@blue-harbor-studio.example,Olga,Weber,Blue Harbor Studio,,CH,
+Udo.keller@hanse-textil.example,Udo,Keller,Hanse Textil,,PT,
+greta.silva@vireo-labs.example,Greta,Silva,Vireo Labs,+43 1 8344239,IT,
+Carlos.Ivanova at atlas-freight.example,Carlos,Ivanova,Atlas Freight,+43 1 3454096,ES,renewal due Q3
+theo.becker@hanse-textil.example,Theo,Becker,Hanse Textil,+31 20 605 2753,FR,"newsletter, opted in"
+david.quast@alpenrot-foods.example,David,Quast,Alpenrot Foods,+43 1 3863145,SE,renewal due Q3
+emil.albers@alpenrot-foods.example,Emil,Albers,Alpenrot Foods,,es,met at trade fair
+rita.petersen@lindenhof-logistik.example,Rita,Petersen,Lindenhof Logistik,0049 89-901162,se,
+elena.richter@meridian-health.example,  Elena,Richter,Meridian Health,0049 89-463829,se,
+ines.graf@okapi-design.example,Ines,Graf,Okapi Design,0049 89-579214,it,"newsletter, opted in"
+Ivan.kowalski@northwind-traders.example,Ivan,Kowalski,Northwind Traders,+49 30 8715698,PT,renewal due Q3
+ben.ortiz@kranich-software.example,Ben,Ortiz,Kranich Software,0049 89-104710,CH,
+carlos.graf@vireo-labs.example,  Carlos,Graf,Vireo Labs,+31 20 272 6673,CH,
+Fatma.brandt@lindenhof-logistik.example,Fatma,Brandt,Lindenhof Logistik,0049 89-596308,DK,renewal due Q3
+katrin.fischer@fjord-analytics.example,Katrin,Fischer,Fjord Analytics,+31 20 867 9345,AT,
+clara.keller@atlas-freight.example,Clara,Keller,Atlas Freight,,NL,
+tara.ivanova@sonnenberg-bau.example,Tara,Ivanova,Sonnenberg Bau,,es,prefers email
+clara.silva@northwind-traders.example,Clara,Silva,Northwind Traders,+49 30 5367335,se,
+Elena.moreau@sonnenberg-bau.example,Elena,Moreau,Sonnenberg Bau,+43 1 9998342,it,
+katrin.dietrich@vireo-labs.example,Katrin,Dietrich,Vireo Labs,0049 89-569010,dk,met at trade fair
+paul.rossi@northwind-traders.example,Paul,Rossi,Northwind Traders,+43 1 3483938,es,prefers email
+nils.engel@kranich-software.example,Nils,Engel,Kranich Software,+49 30 4677136,DE,prefers email
+theo.novak@vireo-labs.example,Theo,Novak,Vireo Labs,+43 1 8786922,NL,
+Emil.weber@lindenhof-logistik.example,Emil,Weber,Lindenhof Logistik,+43 1 5922996,IT,
+dana.becker@meridian-health.example,Dana,Becker,Meridian Health,0049 89-824487,DE,"newsletter, opted in"
+Amir.zimmermann@lindenhof-logistik.example,Amir,Zimmermann,Lindenhof Logistik,,ch,met at trade fair
+katrin.ulrich@meridian-health.example,Katrin,Ulrich,Meridian Health,,FR,renewal due Q3
+Karim.dietrich@hanse-textil.example,Karim,Dietrich,Hanse Textil,+31 20 465 1835,BE,
+ elena.moreau@sonnenberg-bau.example ,  Sven,Richter,Vireo Labs,+43 1 5177675,CH,
+fatma.hoffmann@alpenrot-foods.example,Fatma,Hoffmann,Alpenrot Foods,+43 1 1780953,ES,prefers email
+udo.novak@fjord-analytics.example,Udo,Novak,Fjord Analytics,+49 30 3765889,FR,
+David.ulrich@fjord-analytics.example,David,Ulrich,Fjord Analytics,+49 30 8416370,PL,
+fatma.weber@northwind-traders.example,Fatma,Weber,Northwind Traders,+49 30 7840026,IT,"newsletter, opted in"
+greta.becker@alpenrot-foods.example,Greta,Becker,Alpenrot Foods,+31 20 279 1806,IT,renewal due Q3
+dana.thiel@okapi-design.example,Dana,Thiel,Okapi Design,+31 20 921 8094,at,"newsletter, opted in"
+sven.rossi@alpenrot-foods.example,Sven,Rossi,Alpenrot Foods,+31 20 396 9349,ES,met at trade fair
+carlos.quast@lindenhof-logistik.example,Carlos,Quast,Lindenhof Logistik,+43 1 1224503,NL,
+ben.lange@vireo-labs.example,Ben,Lange,Vireo Labs,+31 20 163 6415,CH,prefers email
+theo.brandt@blue-harbor-studio.example,  Theo,Brandt,Blue Harbor Studio,,it,prefers email
+Jonas.graf@kranich-software.example,Jonas,Graf,Kranich Software,+43 1 5186755,AT,
+quentin.albers@fjord-analytics.example,  Quentin,Albers,Fjord Analytics,call after 5,IT,renewal due Q3
+clara.ulrich@meridian-health.example,Clara,Ulrich,Meridian Health,,it,
+Pia.ulrich@fjord-analytics.example,  Pia,Ulrich,Fjord Analytics,0049 89-110860,fr,
+simon.albers@hanse-textil.example,  Simon,Albers,Hanse Textil,+43 1 6834778,SE,met at trade fair
+lukas.dietrich@vireo-labs.example,Lukas,Dietrich,Vireo Labs,+31 20 951 7939,ch,renewal due Q3
+fatma.schulz@vireo-labs.example,Fatma,Schulz,Vireo Labs,+43 1 2756579,BE,
+yusuf.meyer@vireo-labs.example,Yusuf,Meyer,Vireo Labs,0049 89-813834,ES,prefers email
+katrin.schulz@kranich-software.example,Katrin,Schulz,Kranich Software,0049 89-262036,es,"newsletter, opted in"
+yusuf.richter@hanse-textil.example,Yusuf,Richter,Hanse Textil,+49 30 3975533,de,
+paul.zimmermann@hanse-textil.example,Paul,Zimmermann,Hanse Textil,0049 89-147795,fr,met at trade fair
+Helga.hoffmann@okapi-design.example,Helga,Hoffmann,Okapi Design,+31 20 199 6071,SE,
+felix.lange@hanse-textil.example,Felix,Lange,Hanse Textil,+49 30 9545362,nl,"newsletter, opted in"
+jonas.engel@alpenrot-foods.example,Jonas,Engel,Alpenrot Foods,+31 20 699 6918,ES,"newsletter, opted in"
+emil.fischer@blue-harbor-studio.example,Emil,Fischer,Blue Harbor Studio,,FR,prefers email
+lena.ortiz@vireo-labs.example,Lena,Ortiz,Vireo Labs,+49 30 7296996,FR,
+zoe.hoffmann@kranich-software.example,Zoe,Hoffmann,Kranich Software,,pt,met at trade fair
+anna.ivanova@meridian-health.example,  Anna,Ivanova,Meridian Health,,nl,renewal due Q3
+helga.brandt@meridian-health.example,Helga,Brandt,Meridian Health,+49 30 6446620,DK,
+pia.quast@hanse-textil.example,  Pia,Quast,Hanse Textil,+43 1 7561358,it,"newsletter, opted in"
+olga.dietrich@northwind-traders.example,Olga,Dietrich,Northwind Traders,+49 30 5458019,ES,"newsletter, opted in"
+karim.rossi@lindenhof-logistik.example,  Karim,Rossi,Lindenhof Logistik,0049 89-888834,PT,prefers email
+sven.ulrich@alpenrot-foods.example,Sven,Ulrich,Alpenrot Foods,+31 20 392 6334,IT,
+greta.richter@sonnenberg-bau.example,Greta,Richter,Sonnenberg Bau,+43 1 9103278,PL,prefers email
+nils.novak@okapi-design.example,Nils,Novak,Okapi Design,+31 20 990 5958,be,met at trade fair
+carlos.quast@meridian-health.example,Carlos,Quast,Meridian Health,+31 20 383 2131,DK,"newsletter, opted in"
+bea.ivanova@hanse-textil.example,Bea,Ivanova,Hanse Textil,+31 20 574 7426,FR,
+paul.moreau@alpenrot-foods.example,Paul,Moreau,Alpenrot Foods,+31 20 984 5896,FR,
+Lukas.Rossi at fjord-analytics.example,Lukas,Rossi,Fjord Analytics,+43 1 1386887,IT,
+Amir.novak@meridian-health.example,Amir,Novak,Meridian Health,0049 89-145662,AT,
+quentin.lange@meridian-health.example,Quentin,Lange,Meridian Health,+43 1 8924646,SE,
+jonas.zimmermann@sonnenberg-bau.example,Jonas,Zimmermann,Sonnenberg Bau,+31 20 141 5198,se,
+anna.keller@northwind-traders.example,Anna,Keller,Northwind Traders,+43 1 2875378,it,
+ helga.hoffmann@okapi-design.example ,Katrin,Lange,Vireo Labs,+49 30 7815982,BE,met at trade fair
+mara.richter@alpenrot-foods.example,Mara,Richter,Alpenrot Foods,+49 30 7566012,se,prefers email
+Paul.ortiz@lindenhof-logistik.example,Paul,Ortiz,Lindenhof Logistik,+49 30 1024645,se,prefers email
+Katrin.yilmaz@atlas-freight.example,Katrin,Yilmaz,Atlas Freight,+43 1 1444101,PL,
+greta.albers@sonnenberg-bau.example,Greta,Albers,Sonnenberg Bau,+31 20 161 2013,pl,prefers email
+mateo.thiel@northwind-traders.example,Mateo,Thiel,Northwind Traders,+31 20 891 2068,PL,"newsletter, opted in"
+ben.becker@northwind-traders.example,Ben,Becker,Northwind Traders,,PL,renewal due Q3
+zoe.kowalski@sonnenberg-bau.example,Zoe,Kowalski,Sonnenberg Bau,0049 89-519453,dk,
+Zoe.schulz@hanse-textil.example,Zoe,Schulz,Hanse Textil,0049 89-635721,SE,
+elena.becker@meridian-health.example,Elena,Becker,Meridian Health,,CH,
+rosa.meyer@sonnenberg-bau.example,  Rosa,Meyer,Sonnenberg Bau,+43 1 2969520,BE,renewal due Q3
+amir.thiel@kranich-software.example,Amir,Thiel,Kranich Software,0049 89-976734,se,
+ines.kowalski@okapi-design.example,Ines,Kowalski,Okapi Design,0049 89-824099,DK,"newsletter, opted in"
+sven.quast@meridian-health.example,Sven,Quast,Meridian Health,+31 20 553 3919,DK,"newsletter, opted in"
+paul.jansen@northwind-traders.example,Paul,Jansen,Northwind Traders,+49 30 5367610,BE,
+elena.kowalski@atlas-freight.example,Elena,Kowalski,Atlas Freight,0049 89-273787,AT,"newsletter, opted in"
+Goran.schulz@lindenhof-logistik.example,Goran,Schulz,Lindenhof Logistik,+49 30 6494523,pl,prefers email
+mara.albers@fjord-analytics.example,Mara,Albers,Fjord Analytics,+49 30 9859231,DE,
+karim.yilmaz@fjord-analytics.example,Karim,Yilmaz,Fjord Analytics,+49 30 2455048,ES,renewal due Q3
+zoe.kowalski@sonnenberg-bau.example,Zoe,Kowalski,Sonnenberg Bau,,PL,"newsletter, opted in"
+paul.yilmaz@okapi-design.example,Paul,Yilmaz,Okapi Design,,DE,"newsletter, opted in"
+Jonas.thiel@northwind-traders.example,Jonas,Thiel,Northwind Traders,,IT,
+Hannes.engel@lindenhof-logistik.example,Hannes,Engel,Lindenhof Logistik,+43 1 7984809,de,renewal due Q3
+Rita.dietrich@okapi-design.example,Rita,Dietrich,Okapi Design,+31 20 354 7988,IT,"newsletter, opted in"
+elena.silva@fjord-analytics.example,Elena,Silva,Fjord Analytics,+49 30 5655918,DK,"newsletter, opted in"
+Sven.thiel@northwind-traders.example,Sven,Thiel,Northwind Traders,,CH,prefers email
+fatma.kowalski@northwind-traders.example,Fatma,Kowalski,Northwind Traders,+43 1 3021972,FR,
+katrin.ivanova@fjord-analytics.example,Katrin,Ivanova,Fjord Analytics,0049 89-205844,DE,renewal due Q3
+zoe.moreau@atlas-freight.example,Zoe,Moreau,Atlas Freight,+31 20 534 6398,FR,
+nils.yilmaz@blue-harbor-studio.example,Nils,Yilmaz,Blue Harbor Studio,+49 30 4497267,AT,
+karim.albers@kranich-software.example,Karim,Albers,Kranich Software,+49 30 7116256,SE,
+dana.becker@blue-harbor-studio.example,Dana,Becker,Blue Harbor Studio,+31 20 398 6637,BE,met at trade fair
+Pia.keller@atlas-freight.example,Pia,Keller,Atlas Freight,0049 89-582704,BE,
+mateo.silva@okapi-design.example,Mateo,Silva,Okapi Design,,AT,
+tara.weber@fjord-analytics.example,Tara,Weber,Fjord Analytics,,NL,
+rita.brandt@fjord-analytics.example,Rita,Brandt,Fjord Analytics,+49 30 8373715,DK,
+Vera.richter@atlas-freight.example,Vera,Richter,Atlas Freight,+43 1 7874940,SE,prefers email
+ines.ivanova@northwind-traders.example,Ines,Ivanova,Northwind Traders,+49 30 1975390,DK,renewal due Q3
+simon.kowalski@kranich-software.example,  Simon,Kowalski,Kranich Software,+31 20 711 2936,PT,
+fatma.jansen@lindenhof-logistik.example,Fatma,Jansen,Lindenhof Logistik,call after 5,SE,
+david.novak@vireo-labs.example,David,Novak,Vireo Labs,0049 89-173534,NL,met at trade fair
