@@ -12,7 +12,7 @@
     "build": "node scripts/migrate.js && vite build",
     "preview": "vite preview",
     "migrate": "node scripts/migrate.js",
-    "seed": "node scripts/seed.js",
+    "seed": "node scripts/migrate.js && node scripts/seed.js",
     "prepare": "svelte-kit sync || echo ''",
     "check": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json"
   },

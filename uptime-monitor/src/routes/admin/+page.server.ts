@@ -4,13 +4,14 @@ import { GIGADRIVE_DEPLOYMENT_ID } from '$app/env/private';
 import { isSignedIn, passwordConfigured, signIn, signOut } from '#lib/server/auth.ts';
 import { runChecks } from '#lib/server/checks.ts';
 import { db } from '#lib/server/db.ts';
+import { assertPublicUrl, BlockedUrlError } from '#lib/server/url-guard.ts';
 import { checksQueue } from '#lib/server/queue.ts';
 import type { Actions, PageServerLoad } from './$types';
 
 const MAX_MONITORS = 50;
 
-export const load: PageServerLoad = async ({ cookies }) => {
-  if (!isSignedIn(cookies)) {
+export const load: PageServerLoad = async ({ cookies, url }) => {
+  if (!isSignedIn(cookies, url)) {
     return { signedIn: false as const, passwordConfigured: passwordConfigured() };
   }
 
@@ -52,8 +53,8 @@ export const load: PageServerLoad = async ({ cookies }) => {
   };
 };
 
-function requireAdmin(cookies: Cookies) {
-  return isSignedIn(cookies) ? null : fail(401, { error: 'Your session has ended. Sign in again.' });
+function requireAdmin(cookies: Cookies, url: URL) {
+  return isSignedIn(cookies, url) ? null : fail(401, { error: 'Your session has ended. Sign in again.' });
 }
 
 function text(form: FormData, name: string): string {
@@ -62,22 +63,24 @@ function text(form: FormData, name: string): string {
 }
 
 export const actions = {
-  signIn: async ({ request, cookies }) => {
+  signIn: async ({ request, cookies, url }) => {
     const form = await request.formData();
     if (!passwordConfigured()) return fail(503, { error: 'Set ADMIN_PASSWORD to use the admin page.' });
-    if (!signIn(cookies, String(form.get('password') ?? ''))) {
+    if (!signIn(cookies, url, String(form.get('password') ?? ''))) {
+      // Slow down password guessing a little; a person retyping does not notice.
+      await new Promise((resolve) => setTimeout(resolve, 500));
       return fail(401, { error: 'That password is not right.' });
     }
     return { message: 'Signed in.' };
   },
 
-  signOut: async ({ cookies }) => {
-    signOut(cookies);
+  signOut: async ({ cookies, url }) => {
+    signOut(cookies, url);
     return { message: 'Signed out.' };
   },
 
-  add: async ({ request, cookies }) => {
-    const denied = requireAdmin(cookies);
+  add: async ({ request, cookies, url }) => {
+    const denied = requireAdmin(cookies, url);
     if (denied) return denied;
 
     const form = await request.formData();
@@ -89,14 +92,20 @@ export const actions = {
     if (!name || name.length > 60) {
       return fail(400, { error: 'Give the monitor a name of up to 60 characters.', values });
     }
-    let url: URL;
+    let target: URL;
     try {
-      url = new URL(rawUrl);
+      target = new URL(rawUrl);
     } catch {
       return fail(400, { error: 'Enter a full URL, such as https://example.com/health.', values });
     }
-    if ((url.protocol !== 'https:' && url.protocol !== 'http:') || rawUrl.length > 2048) {
-      return fail(400, { error: 'Only http:// and https:// URLs of up to 2048 characters can be checked.', values });
+    if (rawUrl.length > 2048) {
+      return fail(400, { error: 'The URL is longer than 2048 characters.', values });
+    }
+    try {
+      await assertPublicUrl(target);
+    } catch (error) {
+      // A host that does not resolve yet is allowed: its checks report the DNS failure.
+      if (error instanceof BlockedUrlError) return fail(400, { error: `${error.message}.`, values });
     }
     const expectedStatus = Number(rawStatus);
     if (!Number.isInteger(expectedStatus) || expectedStatus < 100 || expectedStatus > 599) {
@@ -107,7 +116,7 @@ export const actions = {
     const inserted = await db().execute({
       sql: `INSERT INTO monitors (name, url, expected_status, created_at)
             SELECT ?, ?, ?, ? WHERE (SELECT COUNT(*) FROM monitors) < ?`,
-      args: [name, url.href, expectedStatus, Date.now(), MAX_MONITORS],
+      args: [name, target.href, expectedStatus, Date.now(), MAX_MONITORS],
     });
     if (inserted.rowsAffected === 0) {
       return fail(400, { error: `You can check up to ${MAX_MONITORS} URLs. Remove one first.`, values });
@@ -115,8 +124,8 @@ export const actions = {
     return { message: `Added ${name}. It is checked on the next run.` };
   },
 
-  remove: async ({ request, cookies }) => {
-    const denied = requireAdmin(cookies);
+  remove: async ({ request, cookies, url }) => {
+    const denied = requireAdmin(cookies, url);
     if (denied) return denied;
 
     const id = Number((await request.formData()).get('id'));
@@ -136,8 +145,8 @@ export const actions = {
     return { message: 'Removed the monitor and its history.' };
   },
 
-  checkNow: async ({ cookies }) => {
-    const denied = requireAdmin(cookies);
+  checkNow: async ({ cookies, url }) => {
+    const denied = requireAdmin(cookies, url);
     if (denied) return denied;
 
     if (!GIGADRIVE_DEPLOYMENT_ID) {

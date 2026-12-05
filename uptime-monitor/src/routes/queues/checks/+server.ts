@@ -16,4 +16,11 @@ const consume = checksQueue.handler(async (job, { messageId, headers }) => {
   console.log(`Checked ${checked} monitors, ${failed} failing (from ${source}).`);
 });
 
-export const POST: RequestHandler = ({ request }) => consume(request);
+export const POST: RequestHandler = ({ request }) => {
+  // Every message this queue carries is JSON, and the body is read only from a JSON request.
+  const type = request.headers.get('content-type') ?? '';
+  if (!type.toLowerCase().startsWith('application/json')) {
+    return new Response('Expected application/json', { status: 415 });
+  }
+  return consume(request);
+};

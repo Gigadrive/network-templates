@@ -11,18 +11,22 @@ services:
     checks:
       # The platform POSTs every message to this route, signed, and retries it when it fails.
       consumer: /queues/checks
-      # One run at a time, so a manual run and a scheduled one never write the same monitor at once.
+      # One delivery at a time, so a manual run and a scheduled one normally do not overlap. A delivery
+      # that outlives its timeout is retried while it may still be running, which is why every
+      # result is written in one transaction and recorded once per run.
       concurrency: 1
       # A run checks every URL in parallel with a 10 second timeout, then writes the results.
       # A delivery must answer within this minus one second, and the Function stops at 30 seconds.
       visibilityTimeout: 25s
-      # A run that fails three times is kept as a dead letter you can inspect in the console.
+      # A run that fails three times becomes a dead letter you can inspect in the console, kept for
+      # the queue's retention period (4 days by default).
       maxAttempts: 3
       schedules:
         # Five-field cron: every fifth minute.
         every-5-minutes:
           cron: '*/5 * * * *'
           body: { kind: run }
+          # enabled: false   # stops the checks in this environment from the next deployment on
         # Deletes raw checks older than 7 days, and daily uptime and incidents older than 90 days.
         # The cron is read in the time zone below, so it stays at 03:30 local time all year.
         nightly-prune:

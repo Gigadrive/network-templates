@@ -1,6 +1,7 @@
 // Fills an empty database with sample monitors and 90 days of history, so the status page has
-// something to show before real checks accumulate. Run `pnpm migrate` first. The sample URLs are
-// placeholders under example.com: replace them on the admin page, or delete local.db to start over.
+// something to show before real checks accumulate. The sample URLs are
+// placeholders under example.com: replace them on the admin page, or delete local.db and restart
+// `pnpm dev` to start over. `pnpm seed` runs the migrations first.
 import { createClient } from '@libsql/client';
 
 try {
