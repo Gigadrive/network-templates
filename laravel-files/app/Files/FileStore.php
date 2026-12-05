@@ -3,43 +3,49 @@
 namespace App\Files;
 
 use Carbon\CarbonImmutable;
-use Illuminate\Filesystem\AwsS3V3Adapter;
-use Illuminate\Support\Facades\Storage;
-use League\Flysystem\FileAttributes;
+use Illuminate\Http\Client\PendingRequest;
+use Illuminate\Http\Client\Pool;
+use Illuminate\Http\Client\Response;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Http;
 
 /**
- * Everything the app does with the bucket, through Laravel's `files` disk.
+ * Everything the app does with the `files` bucket, through File Storage's REST API.
+ *
+ * Inside a deployed Function the platform sets GIGADRIVE_CLIENT_ID and GIGADRIVE_CLIENT_SECRET, an
+ * OAuth client that acts as this deployment. Its token may list objects, open upload sessions, mint
+ * signed URLs and delete objects in the Function's own environment, so the app needs no key.
  */
 final class FileStore
 {
-    /** The variables the disk needs that are not set yet. Empty when the app can reach the bucket. */
+    /** Objects per listing page; the API allows up to 1,000. */
+    private const PAGE_SIZE = 500;
+
+    /** Deletes sent at once during the clean-up. */
+    private const DELETE_CONCURRENCY = 10;
+
+    /** The variables the API client needs that are not set. Empty inside a deployed Function. */
     public function missingSettings(): array
     {
         $settings = [
-            'AWS_ACCESS_KEY_ID' => config('filesystems.disks.files.key'),
-            'AWS_SECRET_ACCESS_KEY' => config('filesystems.disks.files.secret'),
-            'GIGADRIVE_STORAGE_FILES_SLUG' => config('filesystems.disks.files.bucket'),
+            'GIGADRIVE_CLIENT_ID' => config('files.storage.client_id'),
+            'GIGADRIVE_CLIENT_SECRET' => config('files.storage.client_secret'),
+            'GIGADRIVE_APPLICATION_ID' => config('files.storage.application_id'),
         ];
 
         return array_keys(array_filter($settings, fn ($value) => blank($value)));
     }
 
     /**
-     * Every file the app wrote, newest first. One paged ListObjectsV2 walk, no extra request per file.
+     * Every file the app wrote, newest first.
      *
      * @return list<StoredFile>
      */
     public function all(): array
     {
         $files = [];
-
-        foreach ($this->disk()->getDriver()->listContents('', true) as $entry) {
-            if (! $entry instanceof FileAttributes) {
-                continue;
-            }
-
-            $file = StoredFile::fromKey($entry->path(), $entry->fileSize() ?? 0, $entry->lastModified());
-            if ($file !== null) {
+        foreach ($this->objects() as $object) {
+            if ($file = StoredFile::fromObject($object)) {
                 $files[] = $file;
             }
         }
@@ -49,70 +55,217 @@ final class FileStore
         return $files;
     }
 
-    /**
-     * A presigned PUT URL the browser sends the file to, so the bytes never pass through PHP. The
-     * signature covers the bucket, the key and the expiry; the size is checked when the URL is
-     * handed out, since a presigned PUT cannot cap it.
-     *
-     * @return array{url: string, headers: array<string, string>}
-     */
-    public function uploadUrl(StoredFile $file, string $contentType): array
+    /** The stored object behind a key, or null when there is none. */
+    public function find(string $key): ?StoredFile
     {
-        $upload = $this->disk()->temporaryUploadUrl($file->key, now()->addMinutes(15));
-
-        return ['url' => $upload['url'], 'headers' => ['Content-Type' => $contentType]];
-    }
-
-    public function exists(StoredFile $file): bool
-    {
-        return $this->disk()->exists($file->key);
-    }
-
-    /** A presigned GET URL that lasts five minutes and saves the file under its own name. */
-    public function downloadUrl(StoredFile $file): string
-    {
-        return $this->disk()->temporaryUrl($file->key, now()->addMinutes(5), [
-            'ResponseContentDisposition' => 'attachment; filename="'.$file->name.'"',
-        ]);
-    }
-
-    /** Deleting is a soft delete: File Storage keeps the object in the bucket's trash for 30 days. */
-    public function delete(StoredFile $file): void
-    {
-        $this->disk()->delete($file->key);
-    }
-
-    /** Deletes every file whose retention has ended, 1,000 keys per DeleteObjects request. */
-    public function deleteExpired(CarbonImmutable $now): int
-    {
-        $expired = array_values(array_filter($this->all(), fn (StoredFile $file) => $file->isExpired($now)));
-
-        foreach (array_chunk($expired, 1000) as $batch) {
-            $result = $this->disk()->getClient()->deleteObjects([
-                'Bucket' => config('filesystems.disks.files.bucket'),
-                'Delete' => [
-                    'Objects' => array_map(fn (StoredFile $file) => ['Key' => $file->key], $batch),
-                    'Quiet' => true,
-                ],
-            ]);
-
-            $errors = $result->get('Errors') ?? [];
-            if ($errors !== []) {
-                throw new \RuntimeException(sprintf(
-                    'Could not delete %d of %d expired files, first error: %s',
-                    count($errors),
-                    count($batch),
-                    $errors[0]['Message'] ?? $errors[0]['Code'] ?? 'unknown',
-                ));
+        foreach ($this->objects($key) as $object) {
+            if ($object['key'] === $key) {
+                return StoredFile::fromObject($object);
             }
         }
 
-        return count($expired);
+        return null;
     }
 
-    private function disk(): AwsS3V3Adapter
+    /**
+     * Opens an upload session for one file and returns the tus URL the browser sends the bytes to.
+     * The session is good for this key, exactly this many bytes and this SHA-256: File Storage
+     * refuses a byte past the declared length and rejects the upload if the digest differs.
+     *
+     * @return array{url: string, expiresAt: string}
+     */
+    public function createUpload(StoredFile $file, int $size, string $sha256, string $contentType): array
     {
-        /** @var AwsS3V3Adapter */
-        return Storage::disk('files');
+        $response = $this->send('Opening the upload session', fn (PendingRequest $http) => $http->post($this->bucketPath('/uploads'), [
+            'key' => $file->key,
+            'contentLength' => $size,
+            'checksumSha256' => $sha256,
+            'contentType' => $contentType,
+        ]));
+
+        $url = $response->json('upload.url');
+        if (! is_string($url)) {
+            throw new FileStorageException('File Storage opened the upload session without an upload URL.');
+        }
+
+        return ['url' => $url, 'expiresAt' => (string) $response->json('session.expiresAt')];
+    }
+
+    /** A signed URL for the object that works for five minutes. */
+    public function downloadUrl(StoredFile $file): string
+    {
+        $response = $this->send('Signing the download URL', fn (PendingRequest $http) => $http->get(
+            $this->bucketPath("/objects/{$file->objectId}/access-url"),
+            ['expiresInSeconds' => 300],
+        ));
+
+        return (string) $response->json('url');
+    }
+
+    /** Moves the object to the bucket's trash, where it stays restorable for 30 days. */
+    public function delete(StoredFile $file): void
+    {
+        $this->send(
+            'Deleting the file',
+            fn (PendingRequest $http) => $http->delete($this->bucketPath("/objects/{$file->objectId}")),
+            allowNotFound: true,
+        );
+    }
+
+    /**
+     * Deletes files whose retention has ended until the deadline passes.
+     *
+     * The API lists keys in byte order, and every key starts with its expiry, so the expired files
+     * come first: the walk stops at the first file that is still within its retention.
+     *
+     * @return array{deleted: int, done: bool}
+     */
+    public function deleteExpired(CarbonImmutable $now, float $deadline): array
+    {
+        $deleted = 0;
+        $batch = [];
+
+        foreach ($this->objects() as $object) {
+            $file = StoredFile::fromObject($object);
+            if ($file === null) {
+                continue;
+            }
+            if (! $file->isExpired($now)) {
+                break;
+            }
+
+            $batch[] = $file;
+            if (count($batch) === self::DELETE_CONCURRENCY) {
+                $deleted += $this->deleteBatch($batch);
+                $batch = [];
+                if (microtime(true) >= $deadline) {
+                    return ['deleted' => $deleted, 'done' => false];
+                }
+            }
+        }
+
+        $deleted += $this->deleteBatch($batch);
+
+        return ['deleted' => $deleted, 'done' => true];
+    }
+
+    /** @param list<StoredFile> $files */
+    private function deleteBatch(array $files): int
+    {
+        if ($files === []) {
+            return 0;
+        }
+
+        $token = $this->token();
+        $responses = Http::pool(fn (Pool $pool) => array_map(
+            fn (StoredFile $file) => $this->configure($pool->as($file->key), $token)
+                ->delete($this->bucketPath("/objects/{$file->objectId}")),
+            $files,
+        ));
+
+        foreach ($responses as $key => $response) {
+            if (! $response instanceof Response) {
+                throw new FileStorageException("Deleting {$key} failed: ".$response->getMessage());
+            }
+            if ($response->failed() && $response->status() !== 404) {
+                throw FileStorageException::fromResponse("Deleting {$key}", $response);
+            }
+        }
+
+        return count($files);
+    }
+
+    /**
+     * Every object in the bucket, or under a prefix, one page at a time.
+     *
+     * The API groups keys at "/" unless told otherwise. These keys never contain "|", so using it as
+     * the delimiter turns the grouping off and lists every object with its size and upload time.
+     *
+     * @return \Generator<int, array<string, mixed>>
+     */
+    private function objects(string $prefix = ''): \Generator
+    {
+        $cursor = null;
+        do {
+            $query = array_filter([
+                'prefix' => $prefix,
+                'delimiter' => '|',
+                'limit' => self::PAGE_SIZE,
+                'cursor' => $cursor,
+            ], fn ($value) => $value !== null && $value !== '');
+
+            $page = $this->send('Listing the bucket', fn (PendingRequest $http) => $http->get($this->bucketPath('/objects'), $query));
+
+            foreach ($page->json('items') ?? [] as $object) {
+                yield $object;
+            }
+            $cursor = $page->json('nextCursor');
+        } while (is_string($cursor) && $cursor !== '');
+    }
+
+    /** Sends a request with the current token, and once more with a fresh token after a 401. */
+    private function send(string $label, callable $request, bool $allowNotFound = false): Response
+    {
+        $response = $request($this->configure(Http::createPendingRequest(), $this->token()));
+        if ($response->status() === 401) {
+            $response = $request($this->configure(Http::createPendingRequest(), $this->token(fresh: true)));
+        }
+
+        if ($response->successful() || ($allowNotFound && $response->status() === 404)) {
+            return $response;
+        }
+
+        throw FileStorageException::fromResponse($label, $response);
+    }
+
+    private function configure(PendingRequest $http, string $token): PendingRequest
+    {
+        $environment = config('files.storage.environment');
+
+        return $http
+            ->baseUrl(config('files.storage.api'))
+            ->withToken($token)
+            ->acceptJson()
+            ->connectTimeout(5)
+            ->timeout(15)
+            ->withQueryParameters(filled($environment) ? ['environment' => $environment] : []);
+    }
+
+    /**
+     * A token for the Function's credential from the client credentials grant. It lasts five
+     * minutes, and each copy of the Function keeps it in its file cache until a minute before.
+     */
+    private function token(bool $fresh = false): string
+    {
+        $clientId = (string) config('files.storage.client_id');
+        $cacheKey = 'file-storage-token:'.hash('sha256', $clientId);
+
+        if (! $fresh && is_string($cached = Cache::get($cacheKey))) {
+            return $cached;
+        }
+
+        $response = Http::asForm()
+            ->withBasicAuth($clientId, (string) config('files.storage.client_secret'))
+            ->acceptJson()
+            ->connectTimeout(5)
+            ->timeout(10)
+            ->post(config('files.storage.api').'/oauth2/token', ['grant_type' => 'client_credentials']);
+
+        $token = $response->json('access_token');
+        if ($response->failed() || ! is_string($token)) {
+            throw FileStorageException::fromResponse('Getting a token for the Function credential', $response);
+        }
+
+        Cache::put($cacheKey, $token, max(30, (int) $response->json('expires_in', 300) - 60));
+
+        return $token;
+    }
+
+    private function bucketPath(string $path): string
+    {
+        $application = config('files.storage.application_id');
+        $bucket = config('files.storage.bucket');
+
+        return "/applications/{$application}/storage/buckets/{$bucket}{$path}";
     }
 }

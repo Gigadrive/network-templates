@@ -23,14 +23,13 @@
 
     @if ($missing !== [])
         <section class="card">
-            <h2>Connect the bucket</h2>
-            <p class="muted">The app reaches its bucket with an S3 credential for this environment. These variables are not set yet:</p>
+            <h2>File Storage is not connected</h2>
+            <p class="muted">A deployed Function gets these from the platform. On your machine, set them in <code>.env</code> from an API key with the storage object scopes:</p>
             <ul class="missing">
                 @foreach ($missing as $name)
                     <li><code>{{ $name }}</code></li>
                 @endforeach
             </ul>
-            <p class="muted">Create the credential in the console under the environment's File Storage, S3 credentials, store both values as secret variables, and deploy again.</p>
         </section>
     @else
         <section class="card">
@@ -38,7 +37,7 @@
                 <label class="dropzone" for="file-input">
                     <input id="file-input" type="file" name="files" multiple>
                     <span class="dropzone-title">Choose files or drop them here</span>
-                    <span class="muted">Up to {{ \App\Files\StoredFile::humanSize($maxUploadBytes) }} each. They go straight to the bucket.</span>
+                    <span class="muted">Up to {{ \App\Files\StoredFile::humanSize($maxUploadBytes) }} each. They go straight to File Storage.</span>
                 </label>
                 <div class="upload-controls">
                     <label for="retention">Keep for</label>

@@ -26,6 +26,7 @@ final readonly class StoredFile
         public string $id,
         public string $name,
         public CarbonImmutable $expiresAt,
+        public ?string $objectId = null,
         public int $size = 0,
         public ?CarbonImmutable $uploadedAt = null,
     ) {}
@@ -42,26 +43,36 @@ final readonly class StoredFile
     }
 
     /** Parses a key the app wrote, or returns null for any other key. */
-    public static function fromKey(string $key, int $size = 0, ?int $lastModified = null): ?self
+    public static function fromKey(string $key): ?self
+    {
+        return self::parse($key);
+    }
+
+    /** Reads one item of the API's object listing, or returns null for a key the app did not write. */
+    public static function fromObject(array $object): ?self
+    {
+        $uploadedAt = $object['uploadedAt'] ?? $object['createdAt'] ?? null;
+
+        return self::parse(
+            (string) ($object['key'] ?? ''),
+            isset($object['id']) ? (string) $object['id'] : null,
+            (int) ($object['contentLength'] ?? 0),
+            is_string($uploadedAt) ? CarbonImmutable::parse($uploadedAt)->utc() : null,
+        );
+    }
+
+    private static function parse(string $key, ?string $objectId = null, int $size = 0, ?CarbonImmutable $uploadedAt = null): ?self
     {
         if (! preg_match(self::KEY_PATTERN, $key, $parts)) {
             return null;
         }
 
         $expiresAt = CarbonImmutable::createFromFormat(self::STAMP_FORMAT, $parts['stamp'], 'UTC');
-        if ($expiresAt === null) {
+        if (! $expiresAt) {
             return null;
         }
 
-        return new self(
-            $key,
-            $parts['stamp'],
-            $parts['id'],
-            $parts['name'],
-            $expiresAt,
-            $size,
-            $lastModified === null ? null : CarbonImmutable::createFromTimestampUTC($lastModified),
-        );
+        return new self($key, $parts['stamp'], $parts['id'], $parts['name'], $expiresAt, $objectId, $size, $uploadedAt);
     }
 
     public function isExpired(CarbonImmutable $now): bool

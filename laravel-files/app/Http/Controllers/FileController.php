@@ -4,7 +4,6 @@ namespace App\Http\Controllers;
 
 use App\Files\FileStore;
 use App\Files\StoredFile;
-use Aws\Exception\AwsException;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\URL;
@@ -27,7 +26,7 @@ class FileController
                 $files = $this->store->all();
             } catch (Throwable $e) {
                 report($e);
-                $error = 'The bucket could not be listed: '.self::describe($e);
+                $error = 'The bucket could not be listed. '.$e->getMessage();
             }
         }
 
@@ -45,7 +44,10 @@ class FileController
         ]);
     }
 
-    /** Picks the key for a new file and returns a presigned URL the browser uploads it to. */
+    /**
+     * Picks the key for a new file and opens an upload session for it. The browser then sends the
+     * bytes to the session's URL itself, so they never pass through this Function.
+     */
     public function createUpload(Request $request)
     {
         // JSON only: a plain HTML form from another site cannot send this content type.
@@ -54,32 +56,35 @@ class FileController
         $input = $request->validate([
             'name' => ['required', 'string', 'max:255'],
             'size' => ['required', 'integer', 'min:1', 'max:'.config('files.max_upload_bytes')],
+            'sha256' => ['required', 'string', 'regex:/^[0-9a-f]{64}$/'],
             'type' => ['nullable', 'string', 'max:127', 'regex:#^[\w.+-]+/[\w.+-]+$#'],
             'retention' => ['required', 'integer', Rule::in(config('files.retention_days'))],
         ], [
             'size.max' => 'Files can be up to '.StoredFile::humanSize(config('files.max_upload_bytes')).'.',
             'size.min' => 'This file is empty.',
+            'sha256.regex' => 'The checksum is not a SHA-256 hex digest.',
         ]);
 
         if ($this->store->missingSettings() !== []) {
-            return response()->json(['message' => 'The S3 credential is not set up yet.'], 503);
+            return response()->json(['message' => 'File Storage is not configured for this copy of the app.'], 503);
         }
 
         $file = StoredFile::create($input['name'], (int) $input['retention'], CarbonImmutable::now());
 
         try {
-            $upload = $this->store->uploadUrl($file, $input['type'] ?: 'application/octet-stream');
+            $upload = $this->store->createUpload(
+                $file,
+                (int) $input['size'],
+                $input['sha256'],
+                $input['type'] ?: 'application/octet-stream',
+            );
         } catch (Throwable $e) {
             report($e);
 
-            return response()->json(['message' => 'Could not prepare the upload: '.self::describe($e)], 502);
+            return response()->json(['message' => $e->getMessage()], 502);
         }
 
-        return response()->json([
-            'key' => $file->key,
-            'url' => $upload['url'],
-            'headers' => $upload['headers'],
-        ]);
+        return response()->json(['key' => $file->key, ...$upload]);
     }
 
     /**
@@ -88,31 +93,33 @@ class FileController
      */
     public function download(string $stamp, string $id, string $name)
     {
-        $file = StoredFile::fromKey("{$stamp}/{$id}/{$name}");
-        abort_if($file === null || $this->store->missingSettings() !== [], 404);
+        abort_if($this->store->missingSettings() !== [], 404);
 
         try {
-            $exists = $this->store->exists($file);
+            $file = $this->store->find("{$stamp}/{$id}/{$name}");
+            $url = $file === null ? null : $this->store->downloadUrl($file);
         } catch (Throwable $e) {
             report($e);
             abort(502, 'The bucket could not be reached.');
         }
-        abort_unless($exists, 404);
 
-        return redirect()->away($this->store->downloadUrl($file));
+        abort_if($url === null, 404);
+
+        return redirect()->away($url);
     }
 
     public function destroy(string $stamp, string $id, string $name)
     {
-        $file = StoredFile::fromKey("{$stamp}/{$id}/{$name}");
-        abort_if($file === null, 404);
-
         try {
+            $file = $this->store->find("{$stamp}/{$id}/{$name}");
+            if ($file === null) {
+                return back()->with('error', 'That file no longer exists.');
+            }
             $this->store->delete($file);
         } catch (Throwable $e) {
             report($e);
 
-            return back()->with('error', 'Could not delete '.$file->name.': '.self::describe($e));
+            return back()->with('error', 'Could not delete '.$name.'. '.$e->getMessage());
         }
 
         return back()->with('status', $file->name.' was deleted.');
@@ -122,17 +129,5 @@ class FileController
     private static function shareUrl(StoredFile $file): string
     {
         return URL::temporarySignedRoute('files.download', $file->expiresAt, $file->routeParameters());
-    }
-
-    /** The S3 error code when there is one, such as InvalidAccessKeyId, otherwise the message. */
-    private static function describe(Throwable $e): string
-    {
-        for ($current = $e; $current !== null; $current = $current->getPrevious()) {
-            if ($current instanceof AwsException && $current->getAwsErrorCode()) {
-                return $current->getAwsErrorCode().'. '.($current->getAwsErrorMessage() ?: '');
-            }
-        }
-
-        return $e->getMessage();
     }
 }

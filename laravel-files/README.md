@@ -7,16 +7,19 @@ once its retention ends.
 
 ## What it shows off
 
-- [Laravel](https://docs.gigadrive.de/network/frameworks/laravel) on its own preset: no front-end build,
-  Blade views, cookie sessions and no database.
-- [S3-compatible API](https://docs.gigadrive.de/network/file-storage/s3-compatible-api): Laravel's
-  `s3` driver, as a `files` disk pointed at `https://s3.gigadrive.network`. The bucket listing is
-  the file list; each file's key records when it expires.
+- [Laravel](https://docs.gigadrive.de/network/frameworks/laravel) on its own preset: no front-end
+  build, Blade views, cookie sessions and no database.
+- The Function's [own credential](https://docs.gigadrive.de/network/oidc-federation/scopes): the
+  app exchanges `GIGADRIVE_CLIENT_ID` and `GIGADRIVE_CLIENT_SECRET`, which the platform sets, for a
+  token, and calls File Storage's REST API with Laravel's HTTP client. No key to create.
 - [Buckets](https://docs.gigadrive.de/network/file-storage/buckets): `gigadrive.yaml` declares the
-  `files` bucket, and the app reads its slug from `GIGADRIVE_STORAGE_FILES_SLUG`, which the
-  platform sets.
-- Browser uploads with presigned URLs: the app signs a `PUT` URL and the browser sends the bytes to
-  the bucket, so a file can be larger than the Function's 6 MB request limit.
+  `files` bucket. The bucket listing is the file list; each file's key records when it expires.
+- [Uploading objects](https://docs.gigadrive.de/network/file-storage/uploading-objects): the app
+  opens an upload session for the file's exact size and SHA-256, and the browser sends the bytes
+  to the session's tus URL in 8 MiB chunks. Files can be far larger than the Function's 6 MB
+  request limit, and File Storage refuses any byte past the size the session declared.
+- [Access URLs](https://docs.gigadrive.de/network/file-storage/access-urls): a share link points at
+  the app, which mints a signed URL that lasts five minutes on each click.
 - [Queue schedules](https://docs.gigadrive.de/network/queues/schedules) and
   [push consumers](https://docs.gigadrive.de/network/queues/push-consumers): every night at 03:00
   Berlin time a schedule sends a message to the `cleanup` queue, and the platform posts it to
@@ -38,27 +41,26 @@ npx gigadrive@latest deploy
 first run, and deploys it to the Preview environment. The build runs `composer install`. The first
 deployment creates the `files` bucket and the `cleanup` queue with its nightly schedule.
 
-The app needs three values before it can be used: a password, and an
-[S3 credential](https://docs.gigadrive.de/network/file-storage/s3-credentials) for the bucket. A
-credential belongs to one environment and can only be created once the environment has deployed,
-and these are sensitive values, which are also stored per environment.
+The file list stays locked until the app has a password. Set `FILES_PASSWORD` once the
+application exists, then deploy again:
 
-1. In the [console](https://console.gigadrive.de), open the application's Preview environment,
-   then **File Storage**, then **S3 credentials**, and select **Create credential**. Copy the access
-   key ID and the secret access key. The secret is shown once.
-2. Open the application's **Settings > Variables**, pick the Preview environment, and add each of
-   these with **Secret** ticked:
-   - `FILES_PASSWORD`: a long password for signing in.
-   - `AWS_ACCESS_KEY_ID`: the access key ID, which starts with `GA`.
-   - `AWS_SECRET_ACCESS_KEY`: the secret access key.
+1. In the [console](https://console.gigadrive.de), open the application's **Settings > Variables**.
+2. Add `FILES_PASSWORD` with a long password, for the Preview environment, with **Secret** ticked.
+   A secret variable belongs to one environment.
 3. Deploy again with `npx gigadrive@latest deploy`.
 
-Until the credential is set, the app signs you in and shows which variables are missing.
+With the CLI instead, pass the environment's ID, which the console shows on the application's
+environments:
+
+```bash
+npx gigadrive@latest env set FILES_PASSWORD=<a long password> --sensitive --env <environment ID>
+npx gigadrive@latest deploy
+```
+
+That is the only variable to set. File Storage needs no key: every deployed Function gets a
+credential that may list, upload, sign and delete the objects in its own environment's buckets.
 
 A sign-in lasts seven days. Changing `FILES_PASSWORD` signs everyone out.
-
-An S3 credential does not expire. To swap it, create a second credential, set the two variables to
-it, deploy, then revoke the first one. Revoking a credential also stops any download URL it signed.
 
 Laravel's `APP_KEY` needs no setting: the platform generates one for each environment and keeps it
 across deployments. It signs the share links and encrypts the session cookie, so if you store your
@@ -66,8 +68,8 @@ own `APP_KEY`, every share link handed out before stops working.
 
 To run it in Production on your own domain, put this directory in a repository of your own and
 import it in the console (Import from Git): pushes to `main` then deploy to Production and other
-branches to Preview. Production gets its own bucket and queue, and needs its own S3 credential and
-the three variables set for the Production environment the same way.
+branches to Preview. Production gets its own bucket and queue, and needs `FILES_PASSWORD` set for
+the Production environment the same way.
 
 ### The clean-up runs in every environment that deployed it
 
@@ -78,22 +80,20 @@ environment can hold 10 schedules on the Starter plan; this app uses one.
 
 ## Environment variables
 
-| Variable                         | What it is for                                                                                                         | Created after the first deploy                |
-| -------------------------------- | ---------------------------------------------------------------------------------------------------------------------- | --------------------------------------------- |
-| `FILES_PASSWORD`                 | The password for uploading, listing and deleting files. Without it nobody can sign in.                                 | Yes, a secret per environment, as shown above |
-| `AWS_ACCESS_KEY_ID`              | The access key ID of the environment's S3 credential. Laravel's S3 driver reads this name.                             | Yes, a secret per environment, as shown above |
-| `AWS_SECRET_ACCESS_KEY`          | The secret access key of the same credential.                                                                          | Yes, a secret per environment, as shown above |
+| Variable                         | What it is for                                                                                                          | Created after the first deploy                          |
+| -------------------------------- | ----------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------- |
+| `FILES_PASSWORD`                 | The password for uploading, listing and deleting files. Without it nobody can sign in.                                  | Yes, a secret per environment, as shown above           |
 | `APP_KEY`                        | Laravel's encryption key: signs share links and encrypts the session cookie. Generated by the platform per environment. | Set by the platform; locally `php artisan key:generate` |
-| `GIGADRIVE_STORAGE_FILES_SLUG`   | The slug of the `files` bucket, the name an S3 client sends. Set by the platform; locally copy it from the console.    | Set by the platform                           |
-| `GIGADRIVE_QUEUE_SIGNING_SECRET` | The secret the clean-up route checks each queue delivery's signature with. Set by the platform; not needed locally.    | Set by the platform                           |
-
-The S3 endpoint, `us-east-1` region and path-style addressing are fixed in
-`config/filesystems.php`, since they are the same for every bucket.
+| `GIGADRIVE_CLIENT_ID`            | The Function's own credential, which the app exchanges for a File Storage token. Locally, an API key's ID.             | Set by the platform                                     |
+| `GIGADRIVE_CLIENT_SECRET`        | The secret of that credential. Locally, the API key's secret.                                                           | Set by the platform                                     |
+| `GIGADRIVE_APPLICATION_ID`       | The application whose `files` bucket the app addresses.                                                                 | Set by the platform                                     |
+| `GIGADRIVE_API_BASE_URL`         | The API host. Defaults to `https://api.gigadrive.network`.                                                              | Set by the platform                                     |
+| `GIGADRIVE_QUEUE_SIGNING_SECRET` | The secret the clean-up route checks each queue delivery's signature with. Not needed locally.                         | Set by the platform                                     |
+| `STORAGE_ENVIRONMENT`            | Local runs only: the environment whose bucket an API key uses, such as `preview`. A Function's credential knows its own. | No, local only                                          |
 
 ## Run it locally
 
-The app needs a bucket, and a bucket exists only once an environment has deployed, so deploy first
-and create an S3 credential as described above. Then, with PHP 8.4 and Composer installed:
+With PHP 8.4 and Composer installed:
 
 ```bash
 composer install
@@ -102,10 +102,19 @@ php artisan key:generate
 php artisan serve
 ```
 
-Fill in `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` and `GIGADRIVE_STORAGE_FILES_SLUG` in `.env`.
-The console lists the bucket's slug on the same S3 credentials page. Open <http://localhost:8000>
-and sign in with the `FILES_PASSWORD` from `.env` (`change-me` until you change it). Files you
-upload land in that environment's bucket.
+Open <http://localhost:8000> and sign in with the `FILES_PASSWORD` from `.env` (`change-me` until
+you change it). The page asks for File Storage until you connect a bucket, since File Storage has no
+local emulator:
+
+1. Deploy once, so the Preview environment's `files` bucket exists.
+2. In the console, create an API key for the application with the scopes
+   `network:storage_objects:read`, `network:storage_objects:write` and
+   `network:storage_objects:delete`. A key lasts 90 days unless you choose another expiry of up to
+   365 days; create a new one and replace both values when it runs out.
+3. Put its ID and secret in `GIGADRIVE_CLIENT_ID` and `GIGADRIVE_CLIENT_SECRET` in `.env`, and the
+   application's ID in `GIGADRIVE_APPLICATION_ID`. Keep `STORAGE_ENVIRONMENT=preview`.
+
+Files you upload locally land in the Preview bucket.
 
 Without PHP, run the same commands in the official Composer image, which includes PHP:
 
@@ -124,48 +133,59 @@ request, since it accepts only signed deliveries.
 
 ```text
 gigadrive.yaml                        the files bucket, the cleanup queue and its nightly schedule
-config/filesystems.php                the files disk: Laravel's s3 driver on the File Storage endpoint
-config/files.php                      the password, retention choices and the upload size limit
+config/files.php                      the password, the API credential, retention choices, the size limit
 app/Files/StoredFile.php              builds and parses the keys that carry each file's expiry
-app/Files/FileStore.php               lists, presigns, deletes and cleans up through the files disk
+app/Files/FileStore.php               the token, listing, upload sessions, signed URLs, deletes, clean-up
 app/Files/QueueSignature.php          verifies the queue's delivery signature
-app/Http/Controllers/FileController.php      the file list, upload URLs, share links and deletes
+app/Http/Controllers/FileController.php      the file list, upload sessions, share links and deletes
 app/Http/Controllers/CleanupController.php   the push consumer that deletes expired files
 app/Http/Middleware/RequirePassword.php      keeps everything but share links behind the password
 routes/web.php                        the routes
 resources/views/                      the Blade views
-public/app.js                         the browser upload with a progress bar, and Copy link
+public/app.js                         hashing, the chunked tus upload with a progress bar, Copy link
 ```
 
-**Uploading.** For each file, the page asks `/uploads` for a URL, sending the name, size and the
-retention you picked. The app checks the size against the 500 MB limit in `config/files.php`,
-chooses a key, and answers with a `PUT` URL presigned for that key that lasts 15 minutes. The
-browser sends the file to File Storage with that URL and reloads the list. The limit is checked when
-the URL is handed out: a presigned `PUT` cannot cap the size, so anyone signed in could send a
-larger file to their URL.
+**Talking to File Storage.** `FileStore` posts `GIGADRIVE_CLIENT_ID` and `GIGADRIVE_CLIENT_SECRET`
+to `/oauth2/token` (the client credentials grant) and keeps the five-minute token in the file cache
+of that copy of the Function. Every other call goes to
+`/applications/<GIGADRIVE_APPLICATION_ID>/storage/buckets/files/...` with that token, and a `401`
+gets one retry with a fresh token.
+
+**Uploading.** The page reads the file once to compute its SHA-256, then sends the name, size,
+digest and the retention you picked to `/uploads`. The app checks the size against the 500 MB limit
+in `config/files.php`, chooses a key, and opens an upload session that declares that exact size and
+digest. The browser sends the bytes to the session's URL with tus `PATCH` requests of 8 MiB each and
+reloads the list. The session lasts 15 minutes. File Storage answers `413` to any byte past the
+declared size and fails the upload if the digest does not match, so the limit holds even for a
+signed-in person who skips the page. Reading the whole file into the browser's memory is what keeps
+the limit at a few hundred megabytes.
 
 **The key is the record.** A file uploaded on 5 December with seven days of retention is stored as
 `20261212T1830Z/k7qm4ztb2xv1/contract-draft-v3.docx`: the time its retention ends in UTC, a random
-ID, and the file name reduced to letters, digits, dots, hyphens and underscores. The list is one
-paged `ListObjectsV2` walk of the bucket, which already carries every file's size and upload time.
-Objects with other keys, such as ones you copy in with the AWS CLI, are not listed and never
+ID, and the file name reduced to letters, digits, dots, hyphens and underscores. The list is a paged
+walk of the bucket's objects, 500 per request, which already carries every file's size and upload
+time. The API groups keys at `/` by default, so the app passes a delimiter that never occurs in its
+keys and gets them all in one flat listing. Objects with other keys are not listed and never
 deleted.
 
 **Sharing.** Each file's link is a Laravel signed route, `/f/<key>`, that expires when the file's
 retention ends, so anyone with the link can download the file until then without signing in. Each
-click checks the object still exists and redirects to a presigned `GET` URL on the bucket that lasts
-five minutes and saves the file under its name. Downloads through presigned URLs count against your
-storage transfer allowance.
+click looks the object up and redirects to a signed File Storage URL that lasts five minutes. The
+file downloads under its own name, since the name is the last part of the key. Downloads from
+signed URLs count against your storage transfer allowance.
 
 **Cleaning up.** At 03:00 Berlin time the `nightly` schedule sends `{ "kind": "cleanup" }` to the
 `cleanup` queue, and the platform posts it to `/queues/cleanup` with an `x-gigadrive-queue-signature`
 header. The route recomputes the HMAC from the raw body and the delivery headers with
 `GIGADRIVE_QUEUE_SIGNING_SECRET` and answers `401` if it does not match or is more than five minutes
-old. It then lists the bucket and deletes every file whose retention has ended, 1,000 keys per
-`DeleteObjects` request. A run that throws answers `500`, and the queue retries it with backoff, up
-to five attempts; a run must finish within the queue's 25-second visibility timeout. Deleted files
-move to the bucket's trash, where they count toward stored bytes until the trash is purged after 30
-days.
+old. The listing comes back in key order, and every key starts with its expiry, so the expired files
+come first: the run deletes them ten at a time in parallel and stops at the first file still within
+its retention. A run stops deleting after 15 seconds, well inside the queue's 25-second visibility
+timeout and the Function's 30 seconds. If expired files remain, it answers with
+`x-gigadrive-queue-retry-after: 1`, and the queue delivers the same message again a second later
+without spending an attempt. A run that throws answers `500`, and the queue retries it with backoff,
+up to five attempts. Deleted files move to the bucket's trash, where they count toward stored bytes
+until they are purged after 30 days.
 
 **Signing in.** `FILES_PASSWORD` is compared in constant time, and a wrong password is answered
 after half a second, with five tries a minute per address. The session lives in an encrypted cookie

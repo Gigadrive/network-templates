@@ -1,8 +1,12 @@
-// Uploads go from the browser straight to File Storage. For each file the app picks a key and
-// returns a presigned PUT URL; the browser sends the bytes there and reloads the list when done.
+// Uploads go from the browser straight to File Storage. For each file the page hashes it, asks the
+// app to open an upload session for exactly that size and SHA-256, and sends the bytes to the
+// session's tus URL in chunks. File Storage creates the object when the last chunk lands.
 
 const form = document.getElementById('upload');
 const csrf = document.querySelector('meta[name="csrf-token"]').content;
+
+// Every chunk but the last must be at least 5 MiB.
+const CHUNK_BYTES = 8 * 1024 * 1024;
 
 if (form) {
   const input = form.querySelector('input[type="file"]');
@@ -28,11 +32,17 @@ if (form) {
     };
   };
 
-  const prepare = async (file, retention) => {
+  // crypto.subtle has no streaming digest, so the file is read into memory once.
+  const sha256 = async (file) => {
+    const digest = await crypto.subtle.digest('SHA-256', await file.arrayBuffer());
+    return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, '0')).join('');
+  };
+
+  const openSession = async (file, digest, retention) => {
     const response = await fetch(form.dataset.endpoint, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Accept: 'application/json', 'X-CSRF-TOKEN': csrf },
-      body: JSON.stringify({ name: file.name, size: file.size, type: file.type || null, retention }),
+      body: JSON.stringify({ name: file.name, size: file.size, sha256: digest, type: file.type || null, retention }),
     });
     const body = await response.json().catch(() => ({}));
     if (!response.ok) {
@@ -42,19 +52,29 @@ if (form) {
     return body;
   };
 
-  const send = (file, upload, onProgress) =>
+  // One tus PATCH per chunk, each starting at the offset the previous one reached.
+  const patch = (url, chunk, offset, onProgress) =>
     new Promise((resolve, reject) => {
       const request = new XMLHttpRequest();
-      request.open('PUT', upload.url);
-      for (const [name, value] of Object.entries(upload.headers)) request.setRequestHeader(name, value);
-      request.upload.onprogress = (event) => event.lengthComputable && onProgress(event.loaded / event.total);
+      request.open('PATCH', url);
+      request.setRequestHeader('Tus-Resumable', '1.0.0');
+      request.setRequestHeader('Upload-Offset', String(offset));
+      request.setRequestHeader('Content-Type', 'application/offset+octet-stream');
+      request.upload.onprogress = (event) => event.lengthComputable && onProgress(event.loaded);
       request.onload = () =>
-        request.status >= 200 && request.status < 300
+        request.status === 204 || request.status === 200
           ? resolve()
           : reject(new Error(`File Storage answered ${request.status}`));
       request.onerror = () => reject(new Error('The upload was interrupted'));
-      request.send(file);
+      request.send(chunk);
     });
+
+  const send = async (file, url, onProgress) => {
+    for (let offset = 0; offset < file.size; offset += CHUNK_BYTES) {
+      const chunk = file.slice(offset, offset + CHUNK_BYTES);
+      await patch(url, chunk, offset, (sent) => onProgress((offset + sent) / file.size));
+    }
+  };
 
   const uploadAll = async (files) => {
     if (files.length === 0) return;
@@ -70,10 +90,12 @@ if (form) {
         continue;
       }
       try {
+        view.state('Checking');
+        const digest = await sha256(file);
         view.state('Preparing');
-        const upload = await prepare(file, retention);
+        const upload = await openSession(file, digest, retention);
         view.state('Uploading');
-        await send(file, upload, view.bar);
+        await send(file, upload.url, view.bar);
         view.bar(1);
         view.state('Done');
         uploaded++;
