@@ -1,0 +1,17 @@
+version: 4
+
+services:
+  databases:
+    main: ~
+  queues:
+    # The Workflow SDK's messages: one per workflow step batch, delivered to the app.
+    __wkf_workflow_:
+      consumer: /api/workflow
+      # Longer than the route's maxDuration (120 s), so a delivery still running is not redelivered.
+      visibilityTimeout: 150s
+      maxAttempts: 100
+
+env:
+  # Each delivery stops starting new steps after 10 seconds and hands the rest of the run to the
+  # next message, so no single request runs long.
+  WORKFLOW_V2_TIMEOUT_MS: '10000'
