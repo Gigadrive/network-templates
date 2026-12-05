@@ -144,7 +144,7 @@ def fetch(url: str) -> Fetched:
                         if received > config.MAX_PAGE_BYTES:
                             raise FetchError("The page is larger than 5 MB.")
                         if time.monotonic() > deadline:
-                            raise FetchError("The page took longer than 30 seconds to download.")
+                            raise FetchError("The page took longer than 12 seconds to download.")
                         chunks.append(chunk)
                     return Fetched(
                         final_url=url,
@@ -154,7 +154,7 @@ def fetch(url: str) -> Fetched:
                         body=b"".join(chunks),
                     )
             except httpx.TimeoutException as error:
-                raise FetchError("The server did not answer within 30 seconds.") from error
+                raise FetchError("The server did not answer within 12 seconds.") from error
             except httpx.HTTPError as error:
                 raise FetchError(f"The request failed: {error.__class__.__name__}.") from error
     raise FetchError("The page redirected more than five times.")
@@ -225,15 +225,9 @@ def extract_text(fetched: Fetched) -> tuple[str, str]:
     return "\n".join(line for line in lines if line), " ".join(parser.title.split())
 
 
-def count_changes(before: str, after: str) -> tuple[int, int]:
-    """Lines added and removed between two text extracts."""
-    added = removed = 0
-    for line in difflib.unified_diff(before.splitlines(), after.splitlines(), lineterm="", n=0):
-        if line.startswith("+") and not line.startswith("+++"):
-            added += 1
-        elif line.startswith("-") and not line.startswith("---"):
-            removed += 1
-    return added, removed
+def changes_between(before: str, after: str) -> list[str]:
+    """The lines that differ between two text extracts, as a unified diff with two lines of context."""
+    return list(difflib.unified_diff(before.splitlines(), after.splitlines(), lineterm="", n=2))[2:]
 
 
 # The run ----------------------------------------------------------------------------------------
@@ -264,62 +258,44 @@ def archive_page(page: dict, day: str) -> dict:
         "final_url": fetched.final_url,
         "http_status": fetched.status,
         "content_type": fetched.content_type,
+        "charset": fetched.charset,
         "extension": extension,
         "bytes": len(fetched.body),
         "text_bytes": len(text.encode()),
         "title": title[:300],
         "previous_day": None,
+        "previous_saved_at": None,
         "lines_added": 0,
         "lines_removed": 0,
     }
-    if earlier:
-        previous = earlier[-1]
+    # Compare with the copy this one follows: today's earlier copy when the page is archived again
+    # the same day, otherwise the last earlier day's.
+    previous = today if today and today["status"] != "failed" else (earlier[-1] if earlier else None)
+    if previous:
         stored = storage.get_bytes(f"{storage.day_prefix(page['id'], previous['day'])}text.txt")
-        before = stored[0].decode(errors="replace") if stored else ""
-        added, removed = count_changes(before, text)
+        diff = changes_between(stored.decode(errors="replace") if stored else "", text)
+        added = sum(1 for line in diff if line.startswith("+"))
+        removed = sum(1 for line in diff if line.startswith("-"))
         entry |= {
             "previous_day": previous["day"],
+            "previous_saved_at": previous["fetched_at"],
             "lines_added": added,
             "lines_removed": removed,
             "status": "changed" if added or removed else "unchanged",
         }
+        if diff:
+            storage.put_bytes(f"{prefix}changes.txt", "\n".join(diff[:3000]).encode(), "text/plain")
 
-    charset = f"; charset={fetched.charset}" if fetched.charset else ""
-    storage.put_bytes(f"{prefix}page.{extension}", fetched.body, f"{fetched.content_type}{charset}")
-    storage.put_bytes(f"{prefix}text.txt", text.encode(), "text/plain; charset=utf-8")
+    storage.put_bytes(f"{prefix}page.{extension}", fetched.body, fetched.content_type)
+    storage.put_bytes(f"{prefix}text.txt", text.encode(), "text/plain")
     storage.save_index(page["id"], [e for e in days if e["day"] != day] + [entry])
     return {"id": page["id"], "outcome": entry["status"]}
 
 
-def run_archive(day: str, trigger: str, page_id: str | None = None, deadline: float | None = None) -> dict:
-    """Archive every watched page, or one of them, as the copy for `day`.
-
-    `deadline` is a Unix time from the queue delivery. Pages that cannot finish before it are
-    skipped, so the delivery answers in time and the next run picks them up.
-    """
-    started = utc_now()
+def run_locally(day: str, page_id: str | None = None) -> list[dict]:
+    """Archive every page, or one, inside this process. Used on your machine, where there is no queue."""
     pages = storage.load_pages()
     if page_id:
         pages = [page for page in pages if page["id"] == page_id]
-
-    def work(page: dict) -> dict:
-        if deadline and time.time() > deadline - config.FETCH_TIMEOUT - 20:
-            return {"id": page["id"], "outcome": "skipped", "error": "The run ran out of time."}
-        try:
-            return archive_page(page, day)
-        except storage.StorageError as error:
-            return {"id": page["id"], "outcome": "failed", "error": str(error)}
-
-    with ThreadPoolExecutor(max_workers=config.FETCH_WORKERS) as pool:
-        results = list(pool.map(work, pages))
-
-    summary = {
-        "day": day,
-        "trigger": trigger,
-        "page_id": page_id,
-        "started_at": started,
-        "finished_at": utc_now(),
-        "results": results,
-    }
-    storage.put_json("runs/latest.json", summary)
-    return summary
+    with ThreadPoolExecutor(max_workers=3) as pool:
+        return list(pool.map(lambda page: archive_page(page, day), pages))

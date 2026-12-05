@@ -9,12 +9,7 @@
     <h1>Watched pages</h1>
     <p class="muted">
       A copy of each page is saved every night at 03:00 UTC.
-      {% if last_run %}
-        Last run {{ last_run.day | long_date }} at {{ last_run.finished_at | time_of }}
-        ({{ "scheduled" if last_run.trigger == "schedule" else "manual" }}):
-        {{ last_run.results | length }} page{{ "" if last_run.results | length == 1 else "s" }},
-        {{ last_run.counts.changed }} changed, {{ last_run.counts.failed }} failed{% if last_run.counts.skipped %}, {{ last_run.counts.skipped }} skipped{% endif %}.
-      {% endif %}
+      {% if last_saved %}Last copy saved {{ last_saved | long_date_time }}.{% endif %}
     </p>
   </div>
   {% if rows %}

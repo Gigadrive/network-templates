@@ -10,7 +10,7 @@
     <p class="muted">
       Saved at {{ entry.fetched_at | time_of }} from <span class="url inline">{{ entry.final_url }}</span>
       · HTTP {{ entry.http_status }} · {{ entry.bytes | size }} · {{ chip(entry) }}
-      {% if entry.previous_day %}<span class="small">compared with {{ entry.previous_day | long_date }}</span>{% endif %}
+      {% if entry.previous_saved_at %}<span class="small">compared with the copy saved {{ entry.previous_saved_at | long_date_time }}</span>{% endif %}
     </p>
   </div>
   <div class="actions">
@@ -44,9 +44,9 @@
   {% if not entry.previous_day %}
   <p class="muted">This is the first copy of the page, so there is nothing to compare it with.</p>
   {% elif not diff %}
-  <p class="muted">The text is the same as on {{ entry.previous_day | long_date }}.</p>
+  <p class="muted">The text is the same as in the copy saved {{ entry.previous_saved_at | long_date_time }}.</p>
   {% else %}
-  <p class="muted small">Lines that changed in the page's text since {{ entry.previous_day | long_date }}, with two lines around each.</p>
+  <p class="muted small">Lines that changed in the page's text since the copy saved {{ entry.previous_saved_at | long_date_time }}, with two lines around each.</p>
   <pre class="diff">{% for line in diff %}<span class="{{ 'add' if line.startswith('+') else 'del' if line.startswith('-') else 'hunk' if line.startswith('@@') else '' }}">{{ line }}</span>{% endfor %}</pre>
   {% endif %}
 </section>

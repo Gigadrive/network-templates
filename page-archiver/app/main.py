@@ -2,7 +2,6 @@
 
 import asyncio
 import calendar
-import difflib
 import json
 import re
 import time
@@ -30,9 +29,9 @@ templates = Jinja2Templates(directory=HERE / "templates")
 NOTICES = {
     "added": "Page added. Its first copy is saved in tonight's run, or select Archive now.",
     "removed": "Page removed. Its saved copies stay in the bucket.",
-    "queued": "Archive run queued. Copies appear here when it finishes, usually within a minute.",
-    "repeated": "A run for this was already queued in the last minute.",
-    "archived": "Archive run finished.",
+    "queued": "Queued. Each page is saved in its own run, and the copies appear here within a minute or two.",
+    "repeated": "Those pages were already queued in the last minute.",
+    "archived": "Archived.",
 }
 
 
@@ -60,7 +59,11 @@ def time_of(stamp: str | None) -> str:
     return datetime.fromisoformat(stamp).astimezone(timezone.utc).strftime("%H:%M UTC")
 
 
-templates.env.filters.update(size=size, long_date=long_date, time_of=time_of)
+def long_date_time(stamp: str) -> str:
+    return f"{long_date(stamp[:10])} at {time_of(stamp)}"
+
+
+templates.env.filters.update(size=size, long_date=long_date, time_of=time_of, long_date_time=long_date_time)
 templates.env.globals.update(template_url=TEMPLATE_URL)
 
 
@@ -136,7 +139,7 @@ async def storage_unavailable(request: Request, error: storage.StorageError):
         "message.html",
         502,
         title="The archive bucket did not answer",
-        message=f"{error} Check that S3_ACCESS_KEY_ID and S3_SECRET_ACCESS_KEY belong to this environment.",
+        message=f"{error} Try again in a minute.",
     )
 
 
@@ -217,15 +220,12 @@ def overview(request: Request, notice: str = "", error: str = ""):
                 "last_change": changes[-1]["day"] if changes else None,
             }
         )
-    last_run = storage.get_json("runs/latest.json", None)
-    if last_run:
-        outcomes = [result["outcome"] for result in last_run["results"]]
-        last_run["counts"] = {name: outcomes.count(name) for name in ("first", "changed", "unchanged", "failed", "skipped")}
+    saved = [row["latest"]["fetched_at"] for row in rows if row["latest"]]
     return render(
         request,
         "overview.html",
         rows=rows,
-        last_run=last_run,
+        last_saved=max(saved) if saved else None,
         notice=NOTICES.get(notice),
         error=error[:300] or None,
         max_pages=config.MAX_PAGES,
@@ -277,17 +277,18 @@ async def archive_now(request: Request):
     if page_id and find_page(page_id) is None:
         return not_found(request)
     if not config.DEPLOYMENT_ID:
-        # No queue on your machine: run inside this request instead.
-        await run_in_threadpool(archiver.run_archive, today(), "manual", page_id)
+        # No queue on your machine: archive inside this request instead.
+        await run_in_threadpool(archiver.run_locally, today(), page_id)
         return RedirectResponse(f"{back}?notice=archived", status_code=303)
+    page_ids = [page_id] if page_id else [page["id"] for page in storage.load_pages()]
+    # The minute in the key lets you archive a page again later the same day, while repeated
+    # clicks within one minute queue it once.
     minute = int(time.time() // 60)
     try:
-        sent = await run_in_threadpool(
-            queue.send, {"kind": "run", "page": page_id}, f"manual:{page_id or 'all'}:{minute}"
-        )
-    except (queue.QueueError, OSError) as error:
-        return RedirectResponse(f"{back}?error={quote(f'Could not queue the run. {error}')}", status_code=303)
-    return RedirectResponse(f"{back}?notice={'queued' if sent else 'repeated'}", status_code=303)
+        queued = await run_in_threadpool(queue.send_pages, page_ids, today(), f":manual:{minute}")
+    except queue.QueueError as error:
+        return RedirectResponse(f"{back}?error={quote(f'Could not queue the pages. {error}')}", status_code=303)
+    return RedirectResponse(f"{back}?notice={'queued' if queued else 'repeated'}", status_code=303)
 
 
 @app.get("/pages/{page_id}", response_class=HTMLResponse)
@@ -328,16 +329,12 @@ def copy_view(request: Request, page_id: str, day: str, tab: str = "page"):
         "text": None,
         "diff": None,
     }
-    if context["tab"] in ("text", "changes"):
+    if context["tab"] == "text":
         stored = storage.get_bytes(f"{storage.day_prefix(page_id, day)}text.txt")
-        context["text"] = stored[0].decode(errors="replace") if stored else ""
-    if context["tab"] == "changes" and entry.get("previous_day"):
-        stored = storage.get_bytes(f"{storage.day_prefix(page_id, entry['previous_day'])}text.txt")
-        before = stored[0].decode(errors="replace") if stored else ""
-        lines = list(
-            difflib.unified_diff(before.splitlines(), context["text"].splitlines(), lineterm="", n=2)
-        )[2:]
-        context["diff"] = lines[:3000]
+        context["text"] = stored.decode(errors="replace") if stored else ""
+    if context["tab"] == "changes" and entry["status"] == "changed":
+        stored = storage.get_bytes(f"{storage.day_prefix(page_id, day)}changes.txt")
+        context["diff"] = stored.decode(errors="replace").splitlines() if stored else []
     return render(request, "copy.html", **context)
 
 
@@ -351,8 +348,10 @@ def stored_copy(page_id: str, day: str, part: str) -> tuple[bytes, str, str] | N
     if stored is None:
         return None
     host = urlsplit(page["url"]).hostname or "page"
-    extension = "txt" if part == "text" else entry["extension"]
-    return stored[0], stored[1], f"{host}-{day}.{extension}"
+    if part == "text":
+        return stored, "text/plain; charset=utf-8", f"{host}-{day}.txt"
+    charset = f"; charset={entry['charset']}" if entry.get("charset") else ""
+    return stored, f"{entry['content_type']}{charset}", f"{host}-{day}.{entry['extension']}"
 
 
 # A stored copy is someone else's HTML. It is served with a sandbox policy that gives it an opaque
@@ -418,25 +417,34 @@ async def consume(request: Request):
         message = json.loads(body)
     except ValueError:
         return dead_letter("The message is not JSON")
-    if not isinstance(message, dict) or message.get("kind") != "run":
-        return dead_letter('Expected { "kind": "run" }')
-    page_id = message.get("page")
-    if page_id is not None and (not isinstance(page_id, str) or not PAGE_ID.match(page_id)):
-        return dead_letter("page must be a page id")
-    if not config.storage_configured():
-        missing = ", ".join(config.missing_storage_settings())
-        return dead_letter(f"Storage is not configured: set {missing} and deploy again")
+    if not isinstance(message, dict) or message.get("kind") not in ("run", "page"):
+        return dead_letter('Expected { "kind": "run" } or { "kind": "page" }')
 
-    # A scheduled tick names its time, so a retried tick still files its copies under that day.
-    scheduled = headers.get("x-schedule-time", "")
-    day = scheduled[:10] if DAY.match(scheduled[:10]) else today()
-    deadline_ms = headers.get("x-gigadrive-queue-deadline", "")
-    deadline = int(deadline_ms) / 1000 if deadline_ms.isdigit() else None
-    trigger = "schedule" if headers.get("x-schedule-name") else "manual"
+    if message["kind"] == "run":
+        # The nightly tick: queue one message per page. A scheduled tick names its time, so a
+        # retried tick still files its copies under that day, and the deduplication key per page
+        # and day means a retry queues nothing twice.
+        scheduled = headers.get("x-schedule-time", "")
+        day = scheduled[:10] if DAY.match(scheduled[:10]) else today()
+        try:
+            pages = await run_in_threadpool(storage.load_pages)
+            queued = await run_in_threadpool(queue.send_pages, [page["id"] for page in pages], day)
+        except (storage.StorageError, queue.QueueError) as error:
+            return JSONResponse({"error": str(error)}, status_code=503)  # The queue retries it.
+        return {"day": day, "queued": queued}
+
+    page_id, day = message.get("page"), message.get("day")
+    if not isinstance(page_id, str) or not PAGE_ID.match(page_id):
+        return dead_letter("page must be a page id")
+    if not isinstance(day, str) or not DAY.match(day):
+        return dead_letter("day must be a date such as 2026-12-05")
     try:
-        summary = await run_in_threadpool(archiver.run_archive, day, trigger, page_id, deadline)
+        page = await run_in_threadpool(find_page, page_id)
+        if page is None:
+            return {"page": page_id, "outcome": "removed from the list"}
+        result = await run_in_threadpool(archiver.archive_page, page, day)
     except storage.StorageError as error:
-        # Raised before any page is fetched, such as a revoked credential. The queue retries it.
-        return JSONResponse({"error": str(error)}, status_code=503)
-    outcomes = [result["outcome"] for result in summary["results"]]
-    return {"day": day, "pages": len(outcomes), "failed": outcomes.count("failed")}
+        return JSONResponse({"error": str(error)}, status_code=503)  # The queue retries it.
+    # A page that could not be fetched is recorded as failed for the day. Retrying the delivery
+    # would only fetch it again, so it is acknowledged either way.
+    return result

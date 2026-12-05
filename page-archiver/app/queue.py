@@ -1,17 +1,14 @@
-"""The archive queue: verifying push deliveries, and sending a run with the Function's credential.
+"""The archive queue: verifying push deliveries, and sending one message per page.
 
 There is no Python SDK, so this follows the steps in the docs: the signature check from
-"Verify a signature without the SDK", and the token exchange and send from the REST examples.
+"Verify a signature without the SDK", and the REST send with the Function's own credential.
 """
 
 import hashlib
 import hmac
-import threading
 import time
 
-import httpx
-
-from . import config
+from . import api, config
 
 SIGNATURE_TOLERANCE_MS = 5 * 60 * 1000
 
@@ -40,41 +37,37 @@ def verify_signature(headers: dict[str, str], body: bytes) -> bool:
 
 
 class QueueError(Exception):
-    """A message could not be sent."""
+    """Messages could not be sent."""
 
 
-_token_lock = threading.Lock()
-_token: dict[str, float | str] = {"value": "", "expires": 0.0}
+def send_pages(page_ids: list[str], day: str, deduplication_suffix: str = "") -> int:
+    """Queue one message per page to archive it as `day`. Returns how many were new.
 
-
-def access_token() -> str:
-    """A token for the Function's own credential, reused until 30 seconds before it expires."""
-    with _token_lock:
-        if _token["value"] and time.time() < float(_token["expires"]) - 30:
-            return str(_token["value"])
-        response = httpx.post(
-            f"{config.API_BASE_URL}/oauth2/token",
-            auth=(config.CLIENT_ID, config.CLIENT_SECRET),
-            data={"grant_type": "client_credentials"},
-            timeout=15,
-        )
-        if response.status_code != 200:
-            raise QueueError(f"The token request answered {response.status_code}.")
-        body = response.json()
-        _token["value"] = body["access_token"]
-        _token["expires"] = time.time() + float(body.get("expires_in", 300))
-        return str(_token["value"])
-
-
-def send(payload: dict, deduplication_key: str) -> bool:
-    """Send one message to the archive queue. Returns False when it repeated a recent send."""
-    response = httpx.post(
-        f"{config.API_BASE_URL}/applications/{config.APPLICATION_ID}/queues/{config.QUEUE_NAME}/messages",
-        headers={"Authorization": f"Bearer {access_token()}"},
-        # The environment comes from the Function's credential, so the body does not name it.
-        json={"json": payload, "deduplicationKey": deduplication_key, "autoCreate": False},
-        timeout=15,
-    )
-    if response.status_code != 201:
-        raise QueueError(f"The queue answered {response.status_code}: {response.text[:200]}")
-    return not response.json().get("deduplicated", False)
+    Each message carries the page as its ordering group, so two runs of one page never overlap,
+    and a deduplication key, so the same page and day is queued once however often it is asked.
+    """
+    messages = [
+        {
+            "json": {"kind": "page", "page": page_id, "day": day},
+            "groupKey": page_id,
+            "deduplicationKey": f"page:{page_id}:{day}{deduplication_suffix}",
+        }
+        for page_id in page_ids
+    ]
+    queued = 0
+    for start in range(0, len(messages), 100):  # At most 100 messages per request.
+        try:
+            response = api.call(
+                "POST",
+                f"queues/{config.QUEUE_NAME}/messages",
+                json={"messages": messages[start : start + 100], "autoCreate": False},
+            )
+        except api.ApiError as error:
+            raise QueueError(str(error)) from error
+        if response.status_code != 201:
+            raise QueueError(f"The queue answered {response.status_code}: {response.text[:200]}")
+        for result in response.json()["results"]:
+            if result.get("messageId") is None:
+                raise QueueError(f"A message was refused: {result.get('error')}")
+            queued += 0 if result.get("deduplicated") else 1
+    return queued

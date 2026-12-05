@@ -4,15 +4,14 @@
 {% block main %}
 <section class="card narrow">
   <h1>Connect the archive bucket</h1>
-  <p>The archive reads and writes its bucket over the S3 API, and these settings are missing:</p>
+  <p>The app reaches its bucket through the Gigadrive Network API, and these settings are missing:</p>
   <ul class="plain">
     {% for name in missing %}<li><code>{{ name }}</code></li>{% endfor %}
   </ul>
   <p class="muted">
-    Create an S3 credential for this environment in the console (the environment, then File
-    Storage, then S3 credentials), set its key ID and secret as <code>S3_ACCESS_KEY_ID</code> and
-    <code>S3_SECRET_ACCESS_KEY</code>, and deploy again. The platform sets the bucket slug on its
-    own once <code>gigadrive.yaml</code> declares the <code>archive</code> bucket.
+    A deployed app gets all of them from the platform. On your machine, create an API key for the
+    application with the storage object scopes and put it in <code>.env</code>, as the README
+    describes.
   </p>
 </section>
 {% endblock %}
