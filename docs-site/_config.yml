@@ -1,0 +1,82 @@
+# Site settings. Change these first when you fork the template.
+title: Project Docs
+description: Documentation for your project, written in Markdown and served as static files.
+theme: just-the-docs
+
+# Leave url empty until the site has a domain; links are relative to baseurl.
+url: ""
+baseurl: ""
+
+# Pages end in a slash (/docs/search/) and are written as docs/search/index.html,
+# which the edge serves for both /docs/search and /docs/search/.
+permalink: pretty
+
+# Links shown at the top right of every page.
+aux_links:
+  Template source: https://github.com/Gigadrive/network-templates/tree/main/docs-site
+aux_links_new_tab: true
+
+# Search runs in the browser: the build writes an index to
+# assets/js/search-data.json and Lunr searches it.
+search_enabled: true
+search:
+  heading_level: 3
+  previews: 3
+  preview_words_before: 4
+  preview_words_after: 8
+  tokenizer_separator: /[\s/]+/
+  rel_url: true
+  button: false
+  focus_shortcut_key: k
+
+enable_copy_code_button: true
+heading_anchors: true
+back_to_top: true
+back_to_top_text: Back to top
+
+# Callouts: write {: .note } on the line above a paragraph.
+callouts:
+  note:
+    title: Note
+    color: blue
+  tip:
+    title: Tip
+    color: green
+  important:
+    title: Important
+    color: purple
+  warning:
+    title: Warning
+    color: red
+
+# Turn this on and point it at your repository to show "Edit this page" in the footer.
+gh_edit_link: false
+gh_edit_link_text: Edit this page
+gh_edit_repository: https://github.com/your-org/your-docs
+gh_edit_branch: main
+gh_edit_view_mode: tree
+
+# Every page uses the theme's layout unless its front matter names another.
+defaults:
+  - scope:
+      path: ""
+    values:
+      layout: default
+
+# Files the build leaves out of _site.
+exclude:
+  - README.md
+  - screenshot.png
+  - Gemfile
+  - Gemfile.lock
+  - vendor/
+
+# The theme's stylesheets use Sass features newer Sass versions warn about.
+# The warnings are the theme's to fix, so they are kept out of the build log.
+sass:
+  sourcemap: never
+  quiet_deps: true
+  silence_deprecations:
+    - import
+    - global-builtin
+    - color-functions

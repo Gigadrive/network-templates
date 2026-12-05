@@ -1,0 +1,12 @@
+# Gigadrive Network CLI link to an application
+.gigadrive/
+
+# Jekyll build output and caches
+_site/
+.sass-cache/
+.jekyll-cache/
+.jekyll-metadata
+
+# Bundler
+.bundle/
+vendor/
