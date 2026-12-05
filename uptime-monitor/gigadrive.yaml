@@ -1,0 +1,31 @@
+version: 4
+
+# The SvelteKit preset supplies the Function (build/index.js) and the static assets; this file only
+# adds the services the app uses. Each environment gets its own database and its own queue.
+services:
+  # Monitors, raw checks (7 days), daily uptime (90 days) and incidents. Migrated by `pnpm build`.
+  databases:
+    main: ~
+
+  queues:
+    checks:
+      # The platform POSTs every message to this route, signed, and retries it when it fails.
+      consumer: /queues/checks
+      # One run at a time, so a manual run and a scheduled one never write the same monitor at once.
+      concurrency: 1
+      # A run checks every URL in parallel with a 10 second timeout, then writes the results.
+      # A delivery must answer within this minus one second, and the Function stops at 30 seconds.
+      visibilityTimeout: 25s
+      # A run that fails three times is kept as a dead letter you can inspect in the console.
+      maxAttempts: 3
+      schedules:
+        # Five-field cron: every fifth minute.
+        every-5-minutes:
+          cron: '*/5 * * * *'
+          body: { kind: run }
+        # Deletes raw checks older than 7 days, and daily uptime and incidents older than 90 days.
+        # The cron is read in the time zone below, so it stays at 03:30 local time all year.
+        nightly-prune:
+          cron: '30 3 * * *'
+          timezone: Europe/Berlin
+          body: { kind: prune }
