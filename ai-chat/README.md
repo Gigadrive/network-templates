@@ -29,7 +29,7 @@ stops each of its users at a monthly token allowance.
 ## Deploy
 
 ```bash
-git clone https://github.com/Gigadrive/network-templates.git
+git clone --depth 1 https://github.com/Gigadrive/network-templates.git
 cd network-templates/ai-chat
 npx gigadrive@latest login
 npx gigadrive@latest deploy

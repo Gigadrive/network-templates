@@ -16,7 +16,7 @@ The site's own pages explain how to write, organise, search and deploy it, so th
 ## Deploy
 
 ```bash
-git clone https://github.com/Gigadrive/network-templates.git
+git clone --depth 1 https://github.com/Gigadrive/network-templates.git
 cd network-templates/docs-site
 bundle install
 bundle exec jekyll build

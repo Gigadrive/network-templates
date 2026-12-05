@@ -51,7 +51,7 @@ Plain, direct sentences. No marketing claims the code does not back up.
 ### Deploy steps every README starts from
 
 ```bash
-git clone https://github.com/Gigadrive/network-templates.git
+git clone --depth 1 https://github.com/Gigadrive/network-templates.git
 cd network-templates/<slug>
 npx gigadrive@latest login
 npx gigadrive@latest deploy

@@ -23,7 +23,7 @@ working after the time you choose.
 ## Deploy
 
 ```bash
-git clone https://github.com/Gigadrive/network-templates.git
+git clone --depth 1 https://github.com/Gigadrive/network-templates.git
 cd network-templates/file-drop
 npx gigadrive@latest login
 npx gigadrive@latest deploy

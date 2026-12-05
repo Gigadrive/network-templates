@@ -17,7 +17,7 @@ Use it as the base of a playground, a grading tool or a tool runner for an AI ag
 ## Deploy
 
 ```bash
-git clone https://github.com/Gigadrive/network-templates.git
+git clone --depth 1 https://github.com/Gigadrive/network-templates.git
 cd network-templates/code-runner
 npx gigadrive@latest login
 npx gigadrive@latest deploy

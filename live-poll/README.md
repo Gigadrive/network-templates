@@ -14,7 +14,7 @@ Ask a room a question and watch the answers arrive live on the big screen, while
 ## Deploy
 
 ```bash
-git clone https://github.com/Gigadrive/network-templates.git
+git clone --depth 1 https://github.com/Gigadrive/network-templates.git
 cd network-templates/live-poll
 npx gigadrive@latest login
 npx gigadrive@latest deploy

@@ -26,7 +26,7 @@ Check your URLs every five minutes, keep the history in SQLite, and publish a st
 ## Deploy
 
 ```bash
-git clone https://github.com/Gigadrive/network-templates.git
+git clone --depth 1 https://github.com/Gigadrive/network-templates.git
 cd network-templates/uptime-monitor
 npx gigadrive@latest login
 npx gigadrive@latest deploy

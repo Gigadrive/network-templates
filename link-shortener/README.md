@@ -25,7 +25,7 @@ Short links with a click count per day, managed from an admin page behind a pass
 ## Deploy
 
 ```bash
-git clone https://github.com/Gigadrive/network-templates.git
+git clone --depth 1 https://github.com/Gigadrive/network-templates.git
 cd network-templates/link-shortener
 npx gigadrive@latest login
 npx gigadrive@latest deploy

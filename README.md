@@ -7,7 +7,7 @@ it, and make it yours.
 ## Deploy a template
 
 ```bash
-git clone https://github.com/Gigadrive/network-templates.git
+git clone --depth 1 https://github.com/Gigadrive/network-templates.git
 cd network-templates/<template>
 npx gigadrive@latest login
 npx gigadrive@latest deploy
