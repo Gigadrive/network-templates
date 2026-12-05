@@ -1,0 +1,27 @@
+version: 4
+
+# The Laravel preset supplies the Function (public/index.php) and publishes public/ as static
+# assets; this file only adds the services the app uses. Each environment gets its own bucket and
+# its own queue.
+services:
+  storage:
+    buckets:
+      # Every uploaded file. The app reads its slug from GIGADRIVE_STORAGE_FILES_SLUG.
+      files: ~
+
+  queues:
+    cleanup:
+      # The platform POSTs every message to this route, signed, and retries it when it fails.
+      consumer: /queues/cleanup
+      # One clean-up at a time.
+      concurrency: 1
+      # A run must answer within this minus one second, and the Function stops at 30 seconds.
+      visibilityTimeout: 25s
+      # A run that fails five times is kept as a dead letter you can inspect in the console.
+      maxAttempts: 5
+      schedules:
+        # Every night at 03:00 Berlin time, delete the files whose retention has ended.
+        nightly:
+          cron: '0 3 * * *'
+          timezone: Europe/Berlin
+          body: { kind: cleanup }

@@ -1,0 +1,7 @@
+.gigadrive/
+/vendor
+.env
+.env.*
+!.env.example
+.phpunit.result.cache
+.DS_Store

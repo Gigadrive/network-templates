@@ -40,21 +40,15 @@ first run, and deploys it to the Preview environment. The first deployment build
 creates the `archive` bucket and the `archive` queue with its nightly schedule.
 
 The app needs three settings that only exist once the application does. Each belongs to one
-environment, so use the Preview environment's ID, which the console shows on the application's
-environments:
+environment, and both are made in the [console](https://console.gigadrive.de):
 
-1. **An S3 credential.** In the console, open the Preview environment, then File Storage, then S3
+1. **An S3 credential.** Open the application's Preview environment, then File Storage, then S3
    credentials, and select **Create credential**. Copy the secret now: it is shown once.
-2. **The variables.** Set the key pair and a password for the archive:
-
-   ```bash
-   npx gigadrive@latest env set S3_ACCESS_KEY_ID=<access key ID> --env <preview environment ID>
-   npx gigadrive@latest env set S3_SECRET_ACCESS_KEY=<secret access key> --sensitive --env <preview environment ID>
-   npx gigadrive@latest env set ADMIN_PASSWORD=<a long password> --sensitive --env <preview environment ID>
-   ```
-
-   In the console, the same is application Settings, then Variables: pick the environment and tick
-   **Secret** for the two sensitive values.
+2. **The variables.** Open the application's Settings, then Variables, pick the Preview environment,
+   and add these three, with **Secret** ticked for the last two:
+   - `S3_ACCESS_KEY_ID`: the credential's access key ID.
+   - `S3_SECRET_ACCESS_KEY`: its secret access key.
+   - `ADMIN_PASSWORD`: a long password for the archive.
 3. **Deploy again**, so the new variables reach the Function:
 
    ```bash
@@ -71,7 +65,7 @@ variables to it, deploy, and then revoke the old one. Changing `ADMIN_PASSWORD` 
 To run it in Production on your own domain, put this directory in a repository of your own and
 import it in the console (Import from Git): pushes to `main` then deploy to Production and other
 branches to Preview. Production gets its own bucket, so it needs its own S3 credential and its own
-three variables, set with the Production environment's ID.
+three variables, set on the Production environment.
 
 ### Each environment archives on its own
 
