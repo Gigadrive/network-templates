@@ -25,7 +25,7 @@ queues the event and answers `202` at once, then forwards it to your own endpoin
 ## Deploy
 
 ```bash
-git clone https://github.com/Gigadrive/network-templates.git
+git clone --depth 1 https://github.com/Gigadrive/network-templates.git
 cd network-templates/webhook-relay
 npx gigadrive@latest login
 npx gigadrive@latest deploy
