@@ -117,13 +117,16 @@ export async function recordDelivery(
   );
 }
 
-/** Marks dead letters as queued again after they were sent back to the queue. */
+/** Marks failing events as queued again, just before they are sent back to the queue. */
 export async function markRequeued(ids: string[]) {
-  if (ids.length === 0) return;
-  await db.execute({
-    sql: `UPDATE events SET status = 'queued' WHERE id IN (${ids.map(() => '?').join(', ')})`,
-    args: ids,
-  });
+  // Only rows that are still failing: one already delivered stays delivered.
+  for (let start = 0; start < ids.length; start += 100) {
+    const chunk = ids.slice(start, start + 100);
+    await db.execute({
+      sql: `UPDATE events SET status = 'queued' WHERE status IN ('dead', 'retrying') AND id IN (${chunk.map(() => '?').join(', ')})`,
+      args: chunk,
+    });
+  }
 }
 
 export async function recentEvents(limit = 50): Promise<{ events: EventRecord[]; attempts: Map<string, AttemptRecord[]> }> {

@@ -23,6 +23,9 @@ export const MAX_BODY_BYTES = 1024 * 1024;
 export const QUEUE_NAME = 'webhooks';
 export const CONSUMER_PATH = '/queues/webhooks';
 
+/** Keep in step with `maxAttempts` in gigadrive.yaml: the delivery that reaches it is the last one. */
+export const MAX_ATTEMPTS = 10;
+
 /** How long one destination gets to answer before the attempt counts as failed. */
 export const FORWARD_TIMEOUT_MS = 10_000;
 
@@ -30,6 +33,13 @@ function readSecret(name: string): string | null {
   const value = process.env[name]?.trim();
   return value ? value : null;
 }
+
+/**
+ * `{self}` in RELAY_DESTINATIONS stands for this deployment's own address, so the
+ * built-in test destination keeps working when a new deployment gets a new hostname.
+ * Deployments receive it as GIGADRIVE_URL.
+ */
+const SELF_ORIGIN = process.env.GIGADRIVE_URL ?? `http://localhost:${process.env.PORT ?? 3000}`;
 
 function parseDestinations(raw: string | undefined): { destinations: Record<Source, string[]>; error: string | null } {
   const destinations: Record<Source, string[]> = { stripe: [], github: [], generic: [] };
@@ -49,16 +59,17 @@ function parseDestinations(raw: string | undefined): { destinations: Record<Sour
     if (!isSource(key)) {
       return { destinations, error: `RELAY_DESTINATIONS names an unknown source "${key}".` };
     }
-    const urls = typeof value === 'string' ? [value] : value;
-    if (!Array.isArray(urls) || urls.some((url) => typeof url !== 'string')) {
+    const list: unknown = typeof value === 'string' ? [value] : value;
+    if (!Array.isArray(list) || list.some((url) => typeof url !== 'string')) {
       return { destinations, error: `RELAY_DESTINATIONS.${key} must be a URL or a list of URLs.` };
     }
-    for (const url of urls as string[]) {
+    const urls = (list as string[]).map((url) => url.replaceAll('{self}', SELF_ORIGIN));
+    for (const url of urls) {
       if (!URL.canParse(url) || !['http:', 'https:'].includes(new URL(url).protocol)) {
         return { destinations, error: `RELAY_DESTINATIONS.${key} has an invalid URL: ${url}` };
       }
     }
-    destinations[key] = [...new Set(urls as string[])];
+    destinations[key] = [...new Set(urls)];
   }
   return { destinations, error: null };
 }

@@ -11,7 +11,7 @@ services:
   queues:
     webhooks:
       consumer: /queues/webhooks
-      maxAttempts: 10
+      maxAttempts: 10 # keep MAX_ATTEMPTS in src/config.ts in step
       # A delivery must finish within this, minus one second. Forwarding waits
       # at most 10 seconds per destination, and the Function stops at 30.
       visibilityTimeout: 20s

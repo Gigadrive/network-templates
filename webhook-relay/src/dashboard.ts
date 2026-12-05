@@ -3,7 +3,7 @@
 
 import type { QueueMessageRecord } from '@gigadrive/sdk';
 import express, { Router, type Request } from 'express';
-import { endSession, isSignedIn, passwordMatches, requireSession, startSession } from './auth.js';
+import { endSession, isSignedIn, passwordMatches, requireSameOrigin, requireSession, startSession } from './auth.js';
 import { config, isConfigured, isSource, QUEUE_NAME, SECRET_VARIABLES, SOURCE_LABELS, SOURCES } from './config.js';
 import { markRequeued, prune, recentEvents, stats, type AttemptRecord, type EventRecord } from './db.js';
 import { queuesApi, RELAY_HEADERS, webhooks } from './queue.js';
@@ -11,6 +11,9 @@ import { queuesApi, RELAY_HEADERS, webhooks } from './queue.js';
 export const dashboard = Router();
 
 const form = express.urlencoded({ extended: false, limit: '4kb' });
+
+// Every form on these pages posts to the app itself; refuse posts made by other sites.
+dashboard.use(requireSameOrigin);
 
 function escape(value: unknown): string {
   return String(value ?? '')
@@ -117,8 +120,9 @@ function loginPage(error: string | null): string {
     return page(
       'Webhook relay',
       `<section class="card login"><header><div><h2>Set a password first</h2>
-       <p>The dashboard opens once <code>ADMIN_PASSWORD</code> is set. Set it with
-       <code>npx gigadrive env set ADMIN_PASSWORD --sensitive</code> and deploy again.</p></div></header></section>`
+       <p>The dashboard opens once <code>ADMIN_PASSWORD</code> is set. In the console, open the application's
+       Settings &gt; Variables, pick the environment, tick Secret and add <code>ADMIN_PASSWORD</code>.
+       Then deploy again.</p></div></header></section>`
     );
   }
   return page(
@@ -139,9 +143,9 @@ dashboard.get('/login', (req, res) => {
   res.status(config.adminPassword ? 200 : 503).send(loginPage(null));
 });
 
-dashboard.post('/login', form, (req, res) => {
+dashboard.post('/login', form, async (req, res) => {
   const password = typeof req.body?.password === 'string' ? req.body.password : '';
-  if (!passwordMatches(password)) {
+  if (!(await passwordMatches(password))) {
     res.status(401).send(loginPage('That password is not right.'));
     return;
   }
@@ -149,8 +153,8 @@ dashboard.post('/login', form, (req, res) => {
   res.redirect('/');
 });
 
-dashboard.post('/logout', (_req, res) => {
-  endSession(res);
+dashboard.post('/logout', (req, res) => {
+  endSession(req, res);
   res.redirect('/login');
 });
 
@@ -195,7 +199,7 @@ function deadLettersCard(dead: Awaited<ReturnType<typeof loadDeadLetters>>): str
   if ('error' in dead) {
     content = `<div class="empty">${escape(dead.error)}</div>`;
   } else if (dead.items.length === 0) {
-    content = '<div class="empty">No dead letters. An event lands here when a destination refuses it with a 4xx, or after 10 failed attempts.</div>';
+    content = '<div class="empty">No dead letters. An event lands here when its failing destinations refuse it with a 4xx, or after 10 failed attempts.</div>';
   } else {
     content = `<table><thead><tr><th>Dead since</th><th>Source</th><th>Event</th><th>Attempts</th><th>Last error</th><th></th></tr></thead><tbody>
       ${dead.items
@@ -278,18 +282,23 @@ dashboard.get('/', requireSession, async (req, res) => {
 
 async function resend(ids: string[]): Promise<number> {
   if (!config.onPlatform || ids.length === 0) return 0;
-  const count = await webhooks.redrive(ids);
+  // Mark first: the redriven message can be delivered before a later update would land.
   await markRequeued(ids);
-  return count;
+  return webhooks.redrive(ids);
 }
 
 dashboard.post('/dead-letters/resend', requireSession, async (_req, res) => {
   if (!config.onPlatform) return res.redirect('/');
-  // Note which events are going back for the log, then send every dead letter back at once.
-  const dead = await queuesApi().listMessages(QUEUE_NAME, { state: 'dead', limit: 100 });
-  const count = await webhooks.redrive();
-  await markRequeued(dead.items.map((message) => message.id));
-  res.redirect(`/?resent=${count}`);
+  const ids: string[] = [];
+  for (let offset = 0; ; offset += 100) {
+    const page = await queuesApi().listMessages(QUEUE_NAME, { state: 'dead', limit: 100, offset });
+    ids.push(...page.items.map((message) => message.id));
+    if (page.items.length < 100 || ids.length >= page.total) break;
+  }
+  if (ids.length === 0) return res.redirect('/?resent=0');
+  // Mark every listed event first, then send all dead letters back in one call.
+  await markRequeued(ids);
+  res.redirect(`/?resent=${await webhooks.redrive()}`);
 });
 
 dashboard.post('/dead-letters/:id/resend', requireSession, async (req, res) => {

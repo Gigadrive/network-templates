@@ -1,37 +1,43 @@
-// A single-password sign-in for the dashboard. The session cookie is signed with
-// a key derived from ADMIN_PASSWORD, so changing the password signs everyone out.
+// A single-password sign-in for the dashboard. The session cookie holds the time
+// it was issued, signed with a key derived from ADMIN_PASSWORD: the server refuses
+// sessions older than seven days, and changing the password signs everyone out.
 
 import { createHash, createHmac, timingSafeEqual } from 'node:crypto';
 import type { NextFunction, Request, Response } from 'express';
 import { config } from './config.js';
 
-const COOKIE = 'relay_session';
-const SESSION_DAYS = 7;
+const SESSION_MS = 7 * 24 * 60 * 60 * 1000;
+
+/** Over HTTPS the `__Host-` prefix makes the browser refuse the cookie unless it is Secure, on `/`, with no Domain. */
+const cookieName = (req: Request) => (req.secure ? '__Host-relay_session' : 'relay_session');
 
 const sha256 = (value: string) => createHash('sha256').update(value).digest();
 
-function sessionSignature(expires: string): string {
-  return createHmac('sha256', sha256(`session:${config.adminPassword}`)).update(expires).digest('hex');
+function sessionSignature(issuedAt: string): string {
+  return createHmac('sha256', sha256(`session:${config.adminPassword}`)).update(issuedAt).digest('hex');
 }
 
-export function passwordMatches(candidate: string): boolean {
+/** Checks a password in constant time, and answers a wrong one only after half a second to slow down guessing. */
+export async function passwordMatches(candidate: string): Promise<boolean> {
   // Comparing hashes keeps the comparison constant-time whatever the lengths.
-  return config.adminPassword !== null && timingSafeEqual(sha256(candidate), sha256(config.adminPassword));
+  const ok = config.adminPassword !== null && timingSafeEqual(sha256(candidate), sha256(config.adminPassword));
+  if (!ok) await new Promise((resolve) => setTimeout(resolve, 500));
+  return ok;
 }
 
 export function startSession(req: Request, res: Response) {
-  const expires = String(Date.now() + SESSION_DAYS * 24 * 60 * 60 * 1000);
-  res.cookie(COOKIE, `${expires}.${sessionSignature(expires)}`, {
+  const issuedAt = String(Date.now());
+  res.cookie(cookieName(req), `${issuedAt}.${sessionSignature(issuedAt)}`, {
     httpOnly: true,
-    // SameSite=Lax keeps the cookie off cross-site form posts, which protects the resend buttons.
     sameSite: 'lax',
     secure: req.secure,
-    maxAge: SESSION_DAYS * 24 * 60 * 60 * 1000,
+    path: '/',
+    maxAge: SESSION_MS,
   });
 }
 
-export function endSession(res: Response) {
-  res.clearCookie(COOKIE);
+export function endSession(req: Request, res: Response) {
+  res.clearCookie(cookieName(req), { path: '/', secure: req.secure, httpOnly: true, sameSite: 'lax' });
 }
 
 function readCookie(req: Request, name: string): string | null {
@@ -44,11 +50,27 @@ function readCookie(req: Request, name: string): string | null {
 
 export function isSignedIn(req: Request): boolean {
   if (!config.adminPassword) return false;
-  const [expires, signature] = (readCookie(req, COOKIE) ?? '').split('.');
-  if (!expires || !signature || Number(expires) < Date.now()) return false;
-  const expected = Buffer.from(sessionSignature(expires), 'hex');
+  const [issuedAt, signature] = (readCookie(req, cookieName(req)) ?? '').split('.');
+  if (!issuedAt || !signature || !/^\d+$/.test(issuedAt)) return false;
+  const age = Date.now() - Number(issuedAt);
+  if (age < 0 || age > SESSION_MS) return false;
+  const expected = Buffer.from(sessionSignature(issuedAt), 'hex');
   const given = Buffer.from(signature, 'hex');
   return given.length === expected.length && timingSafeEqual(given, expected);
+}
+
+/**
+ * Refuses a state-changing request that another site made. Every app on
+ * `*.gigadrive.app` counts as the same site, so SameSite=Lax alone would let
+ * another app there post to the dashboard with your cookie.
+ */
+export function requireSameOrigin(req: Request, res: Response, next: NextFunction) {
+  if (req.method === 'GET' || req.method === 'HEAD') return next();
+  const fetchSite = req.get('sec-fetch-site');
+  const origin = req.get('origin');
+  const allowed = fetchSite ? fetchSite === 'same-origin' : origin === `${req.protocol}://${req.get('host')}`;
+  if (allowed) return next();
+  res.status(403).send('Cross-origin request refused');
 }
 
 /** Sends visitors without a session to the sign-in page. */

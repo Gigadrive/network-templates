@@ -73,8 +73,9 @@ intake.post('/hooks/:source', express.raw({ type: () => true, limit: MAX_BODY_BY
     });
   } catch (error) {
     if (error instanceof ApiError && error.status === 400) {
+      // The body is already capped at 1 MiB, so this is not about size; sending again will not help.
       console.error('The queue refused the event:', error.message);
-      res.status(413).json({ error: 'The event is too large to queue.' });
+      res.status(500).json({ error: 'The queue refused the event.' });
       return;
     }
     // A 5xx tells the provider to try again later, which is what we want while the queue is unavailable.

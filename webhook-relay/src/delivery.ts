@@ -1,7 +1,7 @@
 // Forwards one event to every destination of its source and decides what the
 // queue should do with the message: acknowledge it, retry it, or dead-letter it.
 
-import { config, FORWARD_TIMEOUT_MS, isSource } from './config.js';
+import { config, FORWARD_TIMEOUT_MS, isSource, MAX_ATTEMPTS } from './config.js';
 import { deliveredDestinations, recordDelivery, type AttemptRecord } from './db.js';
 import { signForward } from './providers.js';
 
@@ -19,7 +19,7 @@ export interface RelayEvent {
 
 export type Outcome =
   | { kind: 'delivered' }
-  /** Worth trying again later: a 5xx, a 408 or 429, a timeout or a network error. */
+  /** Worth trying again later: a 3xx or 5xx, a 408, 409, 425 or 429, a timeout or a network error. */
   | { kind: 'retry'; error: string }
   /** Retrying cannot help, such as a destination answering 400 or 404. */
   | { kind: 'dead-letter'; error: string };
@@ -105,10 +105,13 @@ export async function deliver(event: RelayEvent): Promise<Outcome> {
       return `${url.host}${url.pathname}: ${result.error}`;
     })
     .join('; ');
-  if (failed.some((result) => result.permanent)) {
+  // Give up now only when every failure is permanent. While any destination may
+  // still recover, retry; the ones that already accepted the event are skipped.
+  if (failed.every((result) => result.permanent)) {
     await record('dead', error, attempts);
     return { kind: 'dead-letter', error };
   }
-  await record('retrying', error, attempts);
+  // After the last attempt the queue moves the message to its dead letters.
+  await record(event.attempt >= MAX_ATTEMPTS ? 'dead' : 'retrying', error, attempts);
   return { kind: 'retry', error };
 }

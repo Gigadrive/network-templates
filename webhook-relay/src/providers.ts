@@ -86,17 +86,19 @@ function verifyGitHub(body: Buffer, headers: IncomingHttpHeaders, secret: string
 }
 
 /**
- * Any other service you control: `X-Webhook-Timestamp: <seconds>` and
- * `X-Webhook-Signature: sha256=<hex>`, an HMAC-SHA256 of `<timestamp>.<body>`.
- * `X-Webhook-Id` and `X-Webhook-Event` are optional.
+ * Any other service you control: `X-Webhook-Id: <unique id>`, `X-Webhook-Timestamp: <seconds>`
+ * and `X-Webhook-Signature: sha256=<hex>`, an HMAC-SHA256 of `<timestamp>.<id>.<body>`. The ID is
+ * signed so a replay cannot pass deduplication with a new one. `X-Webhook-Event` is an optional label.
  */
 function verifyGeneric(body: Buffer, headers: IncomingHttpHeaders, secret: string): VerifiedEvent {
+  const id = header(headers, 'x-webhook-id') ?? '';
+  if (!/^[\x21-\x7e]{1,200}$/.test(id)) throw new SignatureError('X-Webhook-Id must be 1 to 200 printable characters.');
   const timestamp = checkTimestamp(header(headers, 'x-webhook-timestamp'));
   const signature = header(headers, 'x-webhook-signature') ?? '';
-  if (!signature.startsWith('sha256=') || !matchesHex(hmacSha256(secret, `${timestamp}.`, body), signature.slice(7))) {
+  if (!signature.startsWith('sha256=') || !matchesHex(hmacSha256(secret, `${timestamp}.${id}.`, body), signature.slice(7))) {
     throw new SignatureError('The X-Webhook-Signature header does not match.');
   }
-  return { eventId: header(headers, 'x-webhook-id'), eventType: header(headers, 'x-webhook-event') ?? 'event' };
+  return { eventId: id, eventType: header(headers, 'x-webhook-event') ?? 'event' };
 }
 
 const verifiers: Record<Source, (body: Buffer, headers: IncomingHttpHeaders, secret: string) => VerifiedEvent> = {
