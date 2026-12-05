@@ -9,7 +9,7 @@ A documentation site written in Markdown, built with Jekyll and the Just the Doc
 - [Jekyll on Gigadrive Network](https://docs.gigadrive.de/network/frameworks/jekyll): the platform detects Jekyll from `Gemfile.lock`, builds the site with the Ruby version in `.ruby-version`, and publishes `_site/` to the edge.
 - [Static assets](https://docs.gigadrive.de/network/cdn-and-edge/static-assets) served from the CDN, with no Function in the deployment.
 - [Caching](https://docs.gigadrive.de/network/cdn-and-edge/caching): each deployment's own URL is cached for a year, and the production and branch URLs are revalidated, with nothing to configure.
-- [Preview deployments](https://docs.gigadrive.de/network/deployments/preview-deployments): every branch gets its own URL and production only moves when `main` does.
+- [Preview deployments](https://docs.gigadrive.de/network/deployments/preview-deployments): every branch gets its own URL and production only moves when `main` (or `master`) does.
 
 The site's own pages explain how to write, organise, search and deploy it, so the first thing you deploy is also the manual for it. An Example API section shows what a product reference looks like.
 
@@ -32,13 +32,18 @@ The local `jekyll build` is only there because the CLI looks for the built `_sit
 docker run --rm -v "$PWD":/site -w /site ruby:3.4 sh -c "bundle install && bundle exec jekyll build"
 ```
 
+Once you know the site's address, set `url` in `_config.yml`, so links in search results and social
+previews are absolute.
+
 ## Environment variables
 
 None. The site is static and reads no variables at build or run time.
 
 ## Run it locally
 
-Requires Ruby 3.4 (pinned in `.ruby-version`) and Bundler.
+Requires Ruby 3.4 or newer and Bundler (tested on 3.4 and 4.0). `.ruby-version` pins 3.4.13 for the
+platform's build, so a version manager such as rbenv, asdf or mise asks for that exact version
+unless you change the file.
 
 ```bash
 bundle install
