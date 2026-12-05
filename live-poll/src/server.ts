@@ -9,12 +9,24 @@
 //   GET  /p/:code/results    final results, read from the database
 
 import http from 'node:http';
+import { setTimeout as sleep } from 'node:timers/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import express, { type ErrorRequestHandler, type Request } from 'express';
 import QRCode from 'qrcode';
 import { WebSocketServer } from 'ws';
-import { deviceId, endSession, isPresenter, passwordMatches, presenterToken, requirePresenter, startSession } from './auth.js';
+import {
+  deviceId,
+  endSession,
+  isPresenter,
+  isSocketTicket,
+  passwordMatches,
+  presenterToken,
+  requirePresenter,
+  sameOrigin,
+  socketTicket,
+  startSession,
+} from './auth.js';
 import { CODE_PATTERN, config, MAX_OPTION_LENGTH, MAX_OPTIONS, MAX_QUESTION_LENGTH, MIN_OPTIONS } from './config.js';
 import { createPoll, deletePoll, getPoll, listPolls } from './db.js';
 import { dashboardPage, homePage, loginPage, messagePage, resultsPage, screenPage, votePage } from './pages.js';
@@ -25,6 +37,7 @@ const app = express();
 // Requests reach the Function through the platform's proxy; trust it for the protocol and host.
 app.set('trust proxy', true);
 app.disable('x-powered-by');
+app.use(sameOrigin);
 app.use(express.urlencoded({ extended: false, limit: '16kb' }));
 app.use(express.static(path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'public'), { maxAge: '1h' }));
 
@@ -51,17 +64,19 @@ app.get('/login', (req, res) => {
   res.send(loginPage(safeNext(req.query.next), undefined, config.presenterPassword !== null));
 });
 
-app.post('/login', (req, res) => {
+app.post('/login', async (req, res) => {
   const next = safeNext(req.body?.next);
   if (!passwordMatches(String(req.body?.password ?? ''))) {
+    // A pause on every wrong password makes guessing slow.
+    await sleep(500);
     return res.status(401).send(loginPage(next, 'That password is not right.', config.presenterPassword !== null));
   }
   startSession(req, res);
   res.redirect(303, next);
 });
 
-app.post('/logout', (_req, res) => {
-  endSession(res);
+app.post('/logout', (req, res) => {
+  endSession(req, res);
   res.redirect(303, '/');
 });
 
@@ -113,7 +128,11 @@ app.get('/p/:code/screen', async (req, res) => {
 app.get('/p/:code/socket', async (req, res) => {
   const code = normalizeCode(req.params.code);
   if (!CODE_PATTERN.test(code)) return res.status(404).json({ error: 'No such poll' });
-  res.set('cache-control', 'no-store').json({ url: await socketUrl(code) });
+  if (!config.presenterPassword) return res.status(503).json({ error: 'PRESENTER_PASSWORD is not set.' });
+  // The ticket names the origin of the page asking, which the browser repeats in the upgrade's Origin header.
+  const url = await socketUrl(code);
+  const ticket = socketTicket(code, `${req.protocol}://${req.host}`);
+  res.set('cache-control', 'no-store').json({ url: `${url}${url.includes('?') ? '&' : '?'}ticket=${encodeURIComponent(ticket)}` });
 });
 
 app.get('/p/:code/results', async (req, res) => {
@@ -148,10 +167,21 @@ const server = http.createServer(app);
 const sockets = new WebSocketServer({ noServer: true, maxPayload: 4 * 1024 });
 
 server.on('upgrade', (req, socket, head) => {
-  const match = /^\/p\/([A-Z0-9]+)\/ws$/.exec(new URL(req.url ?? '/', 'http://localhost').pathname);
-  const code = match?.[1];
+  // A client can reset the connection before the handshake is answered; without a listener
+  // that error would end the process.
+  socket.on('error', () => socket.destroy());
+  const url = new URL(req.url ?? '/', 'http://localhost');
+  const code = /^\/p\/([A-Z0-9]+)\/ws$/.exec(url.pathname)?.[1];
   if (!code || !CODE_PATTERN.test(code)) {
     socket.end('HTTP/1.1 404 Not Found\r\nConnection: close\r\n\r\n');
+    return;
+  }
+  // The socket lives on the deployment's own hostname, so its Origin is the page's hostname, not
+  // this request's. A ticket from /p/<code>/socket says which page origin may open it, and a
+  // page on any other origin, another *.gigadrive.app app included, is refused.
+  const origin = req.headers.origin;
+  if (!origin || !isSocketTicket(code, origin, url.searchParams.get('ticket'))) {
+    socket.end('HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n');
     return;
   }
   sockets.handleUpgrade(req, socket, head, (ws) => attach(ws, code));

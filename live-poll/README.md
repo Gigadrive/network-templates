@@ -24,10 +24,10 @@ npx gigadrive@latest deploy
 
 After the first deploy:
 
-1. Set `PRESENTER_PASSWORD` for each environment you use, marked sensitive. In the console it is under your application's **Settings > Variables**. With the CLI, sensitive values need the environment's ID:
+1. Set `PRESENTER_PASSWORD` to a long random password for each environment you use. In the console, open your application's **Settings > Variables**, add the variable, pick the environment and tick **Secret**. With the CLI, a sensitive value needs the environment's ID:
 
    ```bash
-   npx gigadrive@latest env set --env <environment ID> --sensitive PRESENTER_PASSWORD=<a long random password>
+   npx gigadrive@latest env set --sensitive --env <environment ID> PRESENTER_PASSWORD=<a long random password>
    ```
 
 2. Deploy again with `npx gigadrive@latest deploy`, since variables reach the next deployment.
@@ -53,7 +53,7 @@ A copy holds 250 WebSockets per 256 MB of memory, so the 512 MB in `gigadrive.ya
 | `GIGADRIVE_DATABASE_MAIN_URL` | The database address. Set by the platform; locally, `file:local.db`.           | No, the platform injects it    |
 | `PORT`                        | The local port. Deployments ignore it.                                          | No, local only                 |
 
-The platform also injects `GIGADRIVE_DATABASE_MAIN_TOKEN` for the database and the Function's own credential, which mints the sticky URLs with no key to create. Changing `PRESENTER_PASSWORD` signs the presenter out everywhere.
+The platform also injects `GIGADRIVE_DATABASE_MAIN_TOKEN` for the database and the Function's own credential, which mints the sticky URLs with no key to create. Changing `PRESENTER_PASSWORD` signs the presenter out everywhere and ends the big screens' right to close polls.
 
 ## Run it locally
 
@@ -75,7 +75,7 @@ src/rooms.ts     the live tally per poll: votes, open sockets, broadcasts, closi
 src/sticky.ts    mints the sticky socket URL for a poll, cached per copy
 src/db.ts        polls, options and votes in SQLite
 src/migrate.ts   creates the tables; `pnpm build` runs it during every deployment
-src/auth.ts      presenter session, the screen's presenter token, the voter cookie
+src/auth.ts      presenter session, origin checks, the screen's presenter token, socket tickets, the voter cookie
 src/pages.ts     server-rendered HTML
 public/          the stylesheet and the scripts for the voting page and the big screen
 gigadrive.yaml   the database, and the Function at 512 MB with a 4-hour max duration
@@ -91,4 +91,5 @@ Some details worth knowing:
 - **One vote per browser.** A cookie gives each browser an ID, and the poll accepts one vote per ID. That stops double taps and casual repeat voting; it does not stop someone who clears their cookies.
 - **Sockets close after 4 hours.** That is the platform's ceiling for a WebSocket, and `max_duration` is set to match. The page fetches a fresh sticky URL and reconnects to the same copy. The server pings every socket every 30 seconds, so a quiet room is not closed by the 15-minute idle timeout.
 - **Avoid deploying during a live poll.** A sticky URL belongs to the deployment that minted it, so open sockets stay on the old deployment while phones that load the page afterwards join the new one, and each big screen shows only the votes on its own side. Every vote is still stored, and closing the poll counts them all.
+- **Requests from other sites are refused.** Every app on `*.gigadrive.app` counts as the same site as yours, so cookie settings alone do not keep another app there from posting to this one. Sign-in, sign-out, creating and deleting polls refuse a request whose `Sec-Fetch-Site` header is not `same-origin` or whose `Origin` names another host. A socket needs a short-lived ticket from `/p/<code>/socket` that names the page's origin, and the upgrade is refused when the browser's `Origin` differs. Over HTTPS the cookies use the `__Host-` prefix, a session expires on the server after seven days, and a wrong password is answered after half a second.
 - **Only the presenter can close a poll.** The big screen gets a signed presenter token when the presenter has it open, and the copy holding the poll checks it, because the presenter's cookie does not travel to the deployment's own hostname.

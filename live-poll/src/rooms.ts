@@ -155,6 +155,8 @@ export function attach(socket: WebSocket, code: string) {
 
   const helloTimer = setTimeout(() => socket.close(4000, 'No hello'), HELLO_TIMEOUT_MS);
   trackLiveness(socket);
+  // A broken connection or an oversized frame ends here; 'close' follows and cleans up.
+  socket.on('error', () => socket.terminate());
 
   socket.on('message', async (data) => {
     const message = parse(data);
