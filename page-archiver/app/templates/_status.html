@@ -1,0 +1,7 @@
+{%- macro chip(entry) -%}
+{%- if entry.status == "changed" -%}<span class="chip changed">Changed +{{ entry.lines_added }} / −{{ entry.lines_removed }}</span>
+{%- elif entry.status == "unchanged" -%}<span class="chip unchanged">Unchanged</span>
+{%- elif entry.status == "first" -%}<span class="chip first">First copy</span>
+{%- else -%}<span class="chip failed" title="{{ entry.error }}">Failed</span>
+{%- endif -%}
+{%- endmacro -%}

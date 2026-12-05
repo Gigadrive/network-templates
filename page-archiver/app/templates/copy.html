@@ -1,0 +1,54 @@
+{% extends "base.html" %}
+{% from "_status.html" import chip %}
+{% block title %}{{ page.label }}, {{ entry.day }} · Page archiver{% endblock %}
+{% block nav %}{% include "_nav.html" %}{% endblock %}
+{% block main %}
+<section class="heading-row">
+  <div>
+    <p class="crumb"><a href="/">Pages</a> / <a href="/pages/{{ page.id }}">{{ page.label }}</a> /</p>
+    <h1>{{ entry.day | long_date }}</h1>
+    <p class="muted">
+      Saved at {{ entry.fetched_at | time_of }} from <span class="url inline">{{ entry.final_url }}</span>
+      · HTTP {{ entry.http_status }} · {{ entry.bytes | size }} · {{ chip(entry) }}
+      {% if entry.previous_day %}<span class="small">compared with {{ entry.previous_day | long_date }}</span>{% endif %}
+    </p>
+  </div>
+  <div class="actions">
+    {% if older %}<a class="button secondary" href="/pages/{{ page.id }}/{{ older }}?tab={{ tab }}">← Older</a>{% endif %}
+    {% if newer %}<a class="button secondary" href="/pages/{{ page.id }}/{{ newer }}?tab={{ tab }}">Newer →</a>{% endif %}
+    <a class="button" href="/pages/{{ page.id }}/{{ entry.day }}/download">Download {{ entry.extension | upper }}</a>
+  </div>
+</section>
+
+<nav class="tabs">
+  <a href="?tab=page" {% if tab == "page" %}aria-current="page"{% endif %}>Page</a>
+  <a href="?tab=text" {% if tab == "text" %}aria-current="page"{% endif %}>Text</a>
+  <a href="?tab=changes" {% if tab == "changes" %}aria-current="page"{% endif %}>Changes</a>
+</nav>
+
+{% if tab == "page" %}
+<section class="card flush">
+  <iframe class="copy" src="/pages/{{ page.id }}/{{ entry.day }}/raw" sandbox title="Saved copy of {{ page.label }}"></iframe>
+</section>
+<p class="muted small">
+  Shown without scripts, and without the images, stylesheets and fonts it would load from other
+  addresses, so opening it never contacts the original site. Download the file for the full copy.
+</p>
+{% elif tab == "text" %}
+<section class="card">
+  <pre class="text">{{ text }}</pre>
+  <p class="small"><a href="/pages/{{ page.id }}/{{ entry.day }}/download?part=text">Download the text</a></p>
+</section>
+{% else %}
+<section class="card">
+  {% if not entry.previous_day %}
+  <p class="muted">This is the first copy of the page, so there is nothing to compare it with.</p>
+  {% elif not diff %}
+  <p class="muted">The text is the same as on {{ entry.previous_day | long_date }}.</p>
+  {% else %}
+  <p class="muted small">Lines that changed in the page's text since {{ entry.previous_day | long_date }}, with two lines around each.</p>
+  <pre class="diff">{% for line in diff %}<span class="{{ 'add' if line.startswith('+') else 'del' if line.startswith('-') else 'hunk' if line.startswith('@@') else '' }}">{{ line }}</span>{% endfor %}</pre>
+  {% endif %}
+</section>
+{% endif %}
+{% endblock %}

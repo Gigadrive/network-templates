@@ -1,0 +1,85 @@
+{% extends "base.html" %}
+{% from "_status.html" import chip %}
+{% block nav %}{% include "_nav.html" %}{% endblock %}
+{% block main %}
+{% include "_flash.html" %}
+
+<section class="heading-row">
+  <div>
+    <h1>Watched pages</h1>
+    <p class="muted">
+      A copy of each page is saved every night at 03:00 UTC.
+      {% if last_run %}
+        Last run {{ last_run.day | long_date }} at {{ last_run.finished_at | time_of }}
+        ({{ "scheduled" if last_run.trigger == "schedule" else "manual" }}):
+        {{ last_run.results | length }} page{{ "" if last_run.results | length == 1 else "s" }},
+        {{ last_run.counts.changed }} changed, {{ last_run.counts.failed }} failed{% if last_run.counts.skipped %}, {{ last_run.counts.skipped }} skipped{% endif %}.
+      {% endif %}
+    </p>
+  </div>
+  {% if rows %}
+  <form method="post" action="/archive">
+    <button type="submit">Archive all now</button>
+  </form>
+  {% endif %}
+</section>
+
+{% if rows %}
+<section class="card flush">
+  <table class="pages">
+    <thead>
+      <tr>
+        <th>Page</th>
+        <th>Latest copy</th>
+        <th>Change</th>
+        <th class="num">Copies</th>
+        <th>Last changed</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for row in rows %}
+      <tr>
+        <td>
+          <a class="title" href="/pages/{{ row.page.id }}">{{ row.page.label }}</a>
+          <span class="url">{{ row.page.url }}</span>
+        </td>
+        <td>
+          {% if row.latest_copy %}
+          <a href="/pages/{{ row.page.id }}/{{ row.latest_copy.day }}">{{ row.latest_copy.day | long_date }}</a>
+          <span class="url">{{ row.latest_copy.bytes | size }}</span>
+          {% else %}<span class="muted">Not saved yet</span>{% endif %}
+        </td>
+        <td>{% if row.latest %}{{ chip(row.latest) }}{% endif %}</td>
+        <td class="num">{{ row.copies }}</td>
+        <td>{% if row.last_change %}{{ row.last_change | long_date }}{% else %}<span class="muted">Never</span>{% endif %}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</section>
+{% else %}
+<section class="card empty">
+  <h2>No pages yet</h2>
+  <p class="muted">Add the first page below. Its first copy is saved in tonight's run, or right away with Archive now.</p>
+</section>
+{% endif %}
+
+<section class="card">
+  <h2>Add a page</h2>
+  <form method="post" action="/pages" class="add">
+    <label class="grow">
+      <span>Address</span>
+      <input type="text" name="url" inputmode="url" placeholder="https://example.com/pricing" required maxlength="2000" />
+    </label>
+    <label class="label-field">
+      <span>Label <span class="muted">(optional)</span></span>
+      <input type="text" name="label" placeholder="Competitor pricing" maxlength="80" />
+    </label>
+    <button type="submit">Add page</button>
+  </form>
+  <p class="muted small">
+    Up to {{ max_pages }} pages. HTML, text, JSON and XML pages up to 5 MB are saved; public addresses only.
+    {% if local %}Running locally: Archive now runs in the request instead of the queue.{% endif %}
+  </p>
+</section>
+{% endblock %}

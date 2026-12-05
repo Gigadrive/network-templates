@@ -1,0 +1,25 @@
+{% extends "base.html" %}
+{% block title %}Sign in · Page archiver{% endblock %}
+{% block main %}
+<section class="card narrow">
+  {% if locked %}
+  <h1>The archive is locked</h1>
+  <p class="muted">
+    Set <code>ADMIN_PASSWORD</code> for this environment, then deploy again. The README shows the
+    command.
+  </p>
+  {% else %}
+  <h1>Sign in</h1>
+  <p class="muted">Enter the password set in <code>ADMIN_PASSWORD</code>.</p>
+  <form method="post" action="/login" class="stack">
+    <input type="hidden" name="next" value="{{ next }}" />
+    <label>
+      Password
+      <input type="password" name="password" autocomplete="current-password" required autofocus />
+    </label>
+    {% if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
+    <button type="submit">Sign in</button>
+  </form>
+  {% endif %}
+</section>
+{% endblock %}

@@ -1,0 +1,97 @@
+{% extends "base.html" %}
+{% from "_status.html" import chip %}
+{% block title %}{{ page.label }} · Page archiver{% endblock %}
+{% block nav %}{% include "_nav.html" %}{% endblock %}
+{% block main %}
+{% include "_flash.html" %}
+
+<section class="heading-row">
+  <div>
+    <p class="crumb"><a href="/">Pages</a> /</p>
+    <h1>{{ page.label }}</h1>
+    <p class="muted"><a class="external" href="{{ page.url }}" rel="noopener noreferrer" target="_blank">{{ page.url }}</a></p>
+  </div>
+  <div class="actions">
+    <form method="post" action="/archive">
+      <input type="hidden" name="page" value="{{ page.id }}" />
+      <button type="submit">Archive now</button>
+    </form>
+    <form method="post" action="/pages/{{ page.id }}/delete">
+      <button type="submit" class="secondary">Remove</button>
+    </form>
+  </div>
+</section>
+
+{% if not days %}
+<section class="card empty">
+  <h2>No copies yet</h2>
+  <p class="muted">The first copy is saved in tonight's run at 03:00 UTC, or now with Archive now.</p>
+</section>
+{% else %}
+<section class="calendar-row">
+  {% for month in months[:3] %}
+  <div class="card month">
+    <h2>{{ month.label }}</h2>
+    <table class="calendar">
+      <thead><tr>{% for name in ["Mo", "Tu", "We", "Th", "Fr", "Sa", "Su"] %}<th>{{ name }}</th>{% endfor %}</tr></thead>
+      <tbody>
+        {% for week in month.weeks %}
+        <tr>
+          {% for cell in week %}
+          {% if cell is none %}<td></td>
+          {% elif cell.entry and cell.entry.status != "failed" %}
+          <td><a class="day {{ cell.entry.status }}" href="/pages/{{ page.id }}/{{ cell.day }}" title="{{ cell.day }}: {{ cell.entry.status }}">{{ cell.number }}</a></td>
+          {% elif cell.entry %}
+          <td><span class="day failed" title="{{ cell.day }}: {{ cell.entry.error }}">{{ cell.number }}</span></td>
+          {% else %}
+          <td><span class="day">{{ cell.number }}</span></td>
+          {% endif %}
+          {% endfor %}
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% endfor %}
+</section>
+<p class="legend muted small">
+  <span class="swatch changed"></span> Changed
+  <span class="swatch unchanged"></span> Unchanged
+  <span class="swatch first"></span> First copy
+  <span class="swatch failed"></span> Failed
+</p>
+
+<section class="card flush">
+  <table class="pages">
+    <thead>
+      <tr>
+        <th>Day</th>
+        <th>Change from the copy before</th>
+        <th class="num">Size</th>
+        <th></th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for entry in days %}
+      <tr>
+        <td>
+          {% if entry.status != "failed" %}
+          <a class="title" href="/pages/{{ page.id }}/{{ entry.day }}">{{ entry.day | long_date }}</a>
+          <span class="url">Saved {{ entry.fetched_at | time_of }}{% if entry.title %} · {{ entry.title }}{% endif %}</span>
+          {% else %}
+          <span class="title">{{ entry.day | long_date }}</span>
+          <span class="url">{{ entry.error }}</span>
+          {% endif %}
+        </td>
+        <td>{{ chip(entry) }}</td>
+        <td class="num">{% if entry.status != "failed" %}{{ entry.bytes | size }}{% endif %}</td>
+        <td class="num">
+          {% if entry.status != "failed" %}<a href="/pages/{{ page.id }}/{{ entry.day }}/download">Download</a>{% endif %}
+        </td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</section>
+{% endif %}
+{% endblock %}

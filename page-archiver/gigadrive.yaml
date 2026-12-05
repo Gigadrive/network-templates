@@ -1,0 +1,39 @@
+version: 4
+
+functions:
+  # The Dockerfile is the Function. Raising max_duration means restating the whole entry: what it
+  # leaves out falls back to the defaults (512 MB for a Dockerfile Function, 30 seconds).
+  Dockerfile:
+    runtime: docker
+    port: 8080
+    memory: 512
+    # A nightly run fetches up to 50 pages and takes up to about five minutes. The queue's
+    # visibility timeout (10 minutes) sits above that, and this limit (15 minutes) above both.
+    max_duration: 900
+
+routes:
+  - source: /*
+    destination: Dockerfile
+
+services:
+  storage:
+    buckets:
+      # Every saved copy. The Function receives its slug as GIGADRIVE_STORAGE_ARCHIVE_SLUG.
+      archive: ~
+
+  queues:
+    archive:
+      # The platform POSTs every message to this route, signed, and retries it when it fails.
+      consumer: /queues/archive
+      # One run at a time, so a manual run and the nightly one never write the same page at once.
+      concurrency: 1
+      # A delivery must answer within this minus one second: above the longest run, below
+      # max_duration.
+      visibilityTimeout: 10m
+      # A run that fails three times stays in the queue's dead letters, where the console shows why.
+      maxAttempts: 3
+      schedules:
+        nightly:
+          cron: '0 3 * * *'
+          timezone: UTC
+          body: { kind: run }
