@@ -1,0 +1,7 @@
+# Each template has its own .gitignore; this one covers the repository root.
+.DS_Store
+node_modules/
+.gigadrive/
+.env
+.env.*
+!.env.example
