@@ -1,0 +1,808 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Code runner</title>
+    <style>
+      :root {
+        --bg: #f6f6f4;
+        --surface: #ffffff;
+        --border: #e3e3df;
+        --text: #1d1d1b;
+        --muted: #6b6b66;
+        --accent: #2f5bea;
+        --accent-soft: #eaf0ff;
+        --danger: #c2362b;
+        --danger-soft: #fdf0ee;
+        --success: #23824a;
+        --mono: ui-monospace, 'SF Mono', SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      html,
+      body {
+        margin: 0;
+        background: var(--bg);
+        color: var(--text);
+        font: 15px/1.5 system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+      }
+      body {
+        min-height: 100vh;
+        display: flex;
+        flex-direction: column;
+      }
+      button,
+      input,
+      select,
+      textarea {
+        font: inherit;
+        color: inherit;
+      }
+      a {
+        color: var(--accent);
+      }
+      [hidden] {
+        display: none !important;
+      }
+
+      header {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 16px;
+        padding: 20px 32px;
+      }
+      .brand h1 {
+        margin: 0;
+        font-size: 20px;
+        font-weight: 600;
+      }
+      .brand p {
+        margin: 2px 0 0;
+        color: var(--muted);
+        font-size: 14px;
+      }
+      .account {
+        display: flex;
+        align-items: center;
+        gap: 16px;
+        color: var(--muted);
+        font-size: 14px;
+      }
+
+      main {
+        flex: 1;
+        width: 100%;
+        padding: 0 32px 24px;
+      }
+      .workspace {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+        gap: 20px;
+        height: calc(100vh - 150px);
+        min-height: 520px;
+      }
+      @media (max-width: 900px) {
+        header,
+        main {
+          padding-left: 16px;
+          padding-right: 16px;
+        }
+        .workspace {
+          grid-template-columns: 1fr;
+          height: auto;
+        }
+        .panel {
+          min-height: 420px;
+        }
+      }
+
+      .panel {
+        display: flex;
+        flex-direction: column;
+        min-height: 0;
+        background: var(--surface);
+        border: 1px solid var(--border);
+        border-radius: 12px;
+        overflow: hidden;
+      }
+      .panel-bar {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        padding: 10px 12px;
+        border-bottom: 1px solid var(--border);
+        min-height: 54px;
+      }
+      .panel-foot {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        padding: 12px;
+        border-top: 1px solid var(--border);
+        min-height: 62px;
+      }
+
+      .tabs {
+        display: flex;
+        gap: 4px;
+        padding: 3px;
+        background: var(--bg);
+        border-radius: 8px;
+      }
+      .tabs button {
+        border: 0;
+        background: transparent;
+        padding: 5px 14px;
+        border-radius: 6px;
+        cursor: pointer;
+        color: var(--muted);
+      }
+      .tabs button[aria-selected='true'] {
+        background: var(--surface);
+        color: var(--text);
+        box-shadow: 0 1px 2px rgb(0 0 0 / 0.08);
+      }
+      select {
+        border: 1px solid var(--border);
+        background: var(--surface);
+        border-radius: 8px;
+        padding: 6px 10px;
+        max-width: 230px;
+      }
+
+      textarea#code {
+        flex: 1;
+        width: 100%;
+        resize: none;
+        border: 0;
+        outline: none;
+        padding: 16px 18px;
+        font: 14px/1.6 var(--mono);
+        tab-size: 4;
+        white-space: pre;
+        background: var(--surface);
+      }
+
+      .btn {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        border: 1px solid var(--border);
+        background: var(--surface);
+        border-radius: 8px;
+        padding: 8px 16px;
+        cursor: pointer;
+      }
+      .btn-primary {
+        background: var(--accent);
+        border-color: var(--accent);
+        color: #fff;
+      }
+      .btn-primary:disabled {
+        opacity: 0.55;
+        cursor: not-allowed;
+      }
+      .btn-link {
+        border: 0;
+        background: none;
+        padding: 0;
+        color: var(--accent);
+        cursor: pointer;
+      }
+      kbd {
+        font: 12px var(--mono);
+        color: var(--muted);
+      }
+
+      .output-title {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        font-size: 14px;
+        color: var(--muted);
+      }
+      .dot {
+        width: 8px;
+        height: 8px;
+        border-radius: 50%;
+        background: #c9c9c4;
+      }
+      .dot.live {
+        background: var(--accent);
+        animation: pulse 1.2s infinite;
+      }
+      .dot.ok {
+        background: var(--success);
+      }
+      .dot.bad {
+        background: var(--danger);
+      }
+      @keyframes pulse {
+        50% {
+          opacity: 0.35;
+        }
+      }
+      pre#output {
+        flex: 1;
+        margin: 0;
+        padding: 16px 18px;
+        overflow: auto;
+        font: 14px/1.6 var(--mono);
+        white-space: pre-wrap;
+        word-break: break-word;
+        background: #fbfbfa;
+      }
+      #output .stderr {
+        color: var(--danger);
+      }
+      #output .note {
+        color: var(--muted);
+      }
+      .empty {
+        color: var(--muted);
+        font-family: system-ui, sans-serif;
+      }
+      .facts {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px 18px;
+        font-size: 14px;
+        color: var(--muted);
+      }
+      .facts strong {
+        color: var(--text);
+        font-weight: 500;
+      }
+      .facts .bad {
+        color: var(--danger);
+      }
+
+      .notice {
+        margin: 0 0 16px;
+        padding: 10px 14px;
+        border-radius: 8px;
+        background: var(--danger-soft);
+        color: var(--danger);
+        font-size: 14px;
+      }
+
+      .center {
+        display: grid;
+        place-items: center;
+        min-height: calc(100vh - 180px);
+      }
+      .card {
+        width: min(400px, 100%);
+        background: var(--surface);
+        border: 1px solid var(--border);
+        border-radius: 12px;
+        padding: 28px;
+      }
+      .card h2 {
+        margin: 0 0 6px;
+        font-size: 18px;
+        font-weight: 600;
+      }
+      .card p {
+        margin: 0 0 18px;
+        color: var(--muted);
+      }
+      .card label {
+        display: block;
+        font-size: 14px;
+        font-weight: 500;
+        margin-bottom: 6px;
+      }
+      .card input {
+        width: 100%;
+        border: 1px solid var(--border);
+        border-radius: 8px;
+        padding: 9px 12px;
+        margin-bottom: 14px;
+      }
+      .card input:focus,
+      select:focus,
+      .btn:focus-visible {
+        outline: 2px solid var(--accent-soft);
+        outline-offset: 1px;
+        border-color: var(--accent);
+      }
+      .card .btn {
+        width: 100%;
+        justify-content: center;
+      }
+      .card code {
+        font: 13px var(--mono);
+        background: var(--bg);
+        padding: 1px 5px;
+        border-radius: 4px;
+      }
+      .card .notice {
+        margin-top: 14px;
+        margin-bottom: 0;
+      }
+
+      footer {
+        padding: 0 32px 20px;
+        font-size: 13px;
+        color: var(--muted);
+      }
+      footer a {
+        color: var(--muted);
+      }
+    </style>
+  </head>
+  <body>
+    <header>
+      <div class="brand">
+        <h1>Code runner</h1>
+        <p>Each run gets its own Linux microVM with no internet access, stopped when the run ends.</p>
+      </div>
+      <div class="account" id="account" hidden>
+        <span id="usage"></span>
+        <button class="btn-link" id="sign-out" type="button">Sign out</button>
+      </div>
+    </header>
+
+    <main>
+      <div class="center" id="loading-view"><p class="empty">Loading…</p></div>
+
+      <div class="center" id="setup-view" hidden>
+        <div class="card">
+          <h2>Set an access password</h2>
+          <p>
+            This app needs a shared password before anyone can run code. Set <code>RUNNER_PASSWORD</code> for the
+            application and deploy again.
+          </p>
+        </div>
+      </div>
+
+      <div class="center" id="sign-in-view" hidden>
+        <form class="card" id="sign-in-form">
+          <h2>Sign in</h2>
+          <p>Enter the access password to run code.</p>
+          <label for="password">Access password</label>
+          <input id="password" name="password" type="password" autocomplete="current-password" required />
+          <button class="btn btn-primary" type="submit">Sign in</button>
+          <p class="notice" id="sign-in-error" role="alert" hidden></p>
+        </form>
+      </div>
+
+      <div id="runner-view" hidden>
+        <p class="notice" id="run-error" role="alert" hidden></p>
+        <div class="workspace">
+          <section class="panel" aria-label="Editor">
+            <div class="panel-bar">
+              <div class="tabs" role="tablist" id="tabs">
+                <button role="tab" data-language="python" aria-selected="true">Python</button>
+                <button role="tab" data-language="node" aria-selected="false">Node.js</button>
+                <button role="tab" data-language="bash" aria-selected="false">Bash</button>
+              </div>
+              <select id="examples" aria-label="Load an example"></select>
+            </div>
+            <textarea id="code" spellcheck="false" autocapitalize="off" aria-label="Code"></textarea>
+            <div class="panel-foot">
+              <span class="facts" id="editor-facts"></span>
+              <div style="display: flex; align-items: center; gap: 12px">
+                <kbd>Ctrl + Enter</kbd>
+                <button class="btn" id="stop" type="button" hidden>Stop</button>
+                <button class="btn btn-primary" id="run" type="button">Run</button>
+              </div>
+            </div>
+          </section>
+
+          <section class="panel" aria-label="Output">
+            <div class="panel-bar">
+              <span class="output-title"><span class="dot" id="dot"></span><span id="phase">Output</span></span>
+              <button class="btn-link" id="clear" type="button">Clear</button>
+            </div>
+            <pre id="output" aria-live="polite"><span class="empty">Run a snippet to see its output here, line by line as it is printed.</span></pre>
+            <div class="panel-foot">
+              <span class="facts" id="result-facts"></span>
+            </div>
+          </section>
+        </div>
+      </div>
+    </main>
+
+    <footer>
+      <a href="https://gigadrive.de/network/templates/code-runner">A Gigadrive Network template</a>
+    </footer>
+
+    <script type="module">
+      const EXAMPLES = {
+        python: [
+          {
+            name: 'Primes, printed as found',
+            code: `import time
+
+def is_prime(n):
+    return n > 1 and all(n % d for d in range(2, int(n ** 0.5) + 1))
+
+found = 0
+for n in range(2, 60):
+    if is_prime(n):
+        found += 1
+        print(f"{n:>3} is prime  ({found} so far)")
+        time.sleep(0.15)
+
+print(f"\\nDone: {found} primes below 60")
+`,
+          },
+          {
+            name: 'Try to reach the internet',
+            code: `import socket
+import urllib.request
+
+try:
+    urllib.request.urlopen("https://example.com", timeout=5)
+    print("Reached example.com")
+except Exception as error:
+    print("Blocked:", error)
+
+try:
+    socket.create_connection(("1.1.1.1", 443), timeout=5)
+    print("Connected to 1.1.1.1")
+except OSError as error:
+    print("Blocked:", error)
+`,
+          },
+          {
+            name: 'Summarise orders with pandas',
+            code: `try:
+    import pandas as pd
+except ImportError:
+    raise SystemExit("pandas is not installed: build the custom image in image/Dockerfile and set RUNNER_IMAGE.")
+
+orders = pd.DataFrame({
+    "region": ["North", "South", "North", "East", "South", "East", "North"],
+    "units":  [12, 7, 3, 15, 9, 4, 8],
+    "price":  [9.5, 12.0, 9.5, 7.25, 12.0, 7.25, 9.5],
+})
+orders["revenue"] = orders["units"] * orders["price"]
+print(orders.groupby("region")[["units", "revenue"]].sum().sort_values("revenue", ascending=False))
+`,
+          },
+        ],
+        node: [
+          {
+            name: 'Countdown with timers',
+            code: `let left = 5;
+
+const timer = setInterval(() => {
+  console.log(\`\${left}...\`);
+  left -= 1;
+  if (left === 0) {
+    clearInterval(timer);
+    console.log('Liftoff');
+  }
+}, 400);
+`,
+          },
+          {
+            name: 'fetch with no internet',
+            code: `try {
+  const response = await fetch('https://example.com', { signal: AbortSignal.timeout(5000) });
+  console.log('Status', response.status);
+} catch (error) {
+  console.error('Blocked:', error.cause?.code ?? error.message);
+  process.exitCode = 1;
+}
+`,
+          },
+          {
+            name: 'About this machine',
+            code: `import os from 'node:os';
+
+console.log('Node.js', process.version, 'on', os.platform(), os.arch());
+console.log('CPUs', os.cpus().length);
+console.log('Memory', Math.round(os.totalmem() / 1024 ** 2), 'MiB');
+console.log('Hostname', os.hostname());
+`,
+          },
+        ],
+        bash: [
+          {
+            name: 'About this machine',
+            code: `echo "Kernel: $(uname -sr)"
+echo "CPUs:   $(nproc)"
+grep MemTotal /proc/meminfo
+echo
+df -h / | tail -n 1
+echo
+cat /etc/os-release | grep PRETTY_NAME
+`,
+          },
+          {
+            name: 'Progress in a loop',
+            code: `for step in 1 2 3 4 5; do
+  printf 'Step %s of 5\\n' "$step"
+  sleep 0.5
+done
+echo "All steps done" >&2
+`,
+          },
+          {
+            name: 'Check outbound access',
+            code: `if timeout 5 bash -c '</dev/tcp/1.1.1.1/443' 2>/dev/null; then
+  echo "1.1.1.1:443 is reachable"
+else
+  echo "1.1.1.1:443 is blocked"
+fi
+
+timeout 3 getent hosts example.com || echo "example.com does not resolve"
+`,
+          },
+        ],
+      };
+
+      const $ = (id) => document.getElementById(id);
+      const views = ['loading-view', 'setup-view', 'sign-in-view', 'runner-view'];
+      const show = (view) => views.forEach((id) => ($(id).hidden = id !== view));
+
+      const state = { language: 'python', limits: null, images: {}, running: null, editorReady: false };
+      const drafts = {};
+
+      const store = {
+        get(key) {
+          try {
+            return localStorage.getItem(key);
+          } catch {
+            return null;
+          }
+        },
+        set(key, value) {
+          try {
+            localStorage.setItem(key, value);
+          } catch {}
+        },
+      };
+
+      async function api(path, body) {
+        const response = await fetch(path, {
+          method: body === undefined ? 'GET' : 'POST',
+          headers: body === undefined ? {} : { 'content-type': 'application/json' },
+          body: body === undefined ? undefined : JSON.stringify(body),
+        });
+        return response;
+      }
+
+      async function errorMessage(response) {
+        try {
+          const data = await response.json();
+          return Array.isArray(data.message) ? data.message.join(' ') : data.message || response.statusText;
+        } catch {
+          return `The request failed (${response.status}).`;
+        }
+      }
+
+      function renderUsage(usage) {
+        if (!usage) return;
+        $('usage').textContent = `${usage.remaining} of ${usage.limit} runs left this hour`;
+      }
+
+      async function load() {
+        const response = await api('/api/session');
+        const data = await response.json();
+        state.limits = data.limits;
+        state.images = data.images;
+        if (!data.configured) return show('setup-view');
+        if (!data.signedIn) {
+          $('account').hidden = true;
+          show('sign-in-view');
+          $('password').focus();
+          return;
+        }
+        $('account').hidden = false;
+        renderUsage(data.usage);
+        show('runner-view');
+        selectLanguage(store.get('runner.language') || 'python');
+      }
+
+      $('sign-in-form').addEventListener('submit', async (event) => {
+        event.preventDefault();
+        $('sign-in-error').hidden = true;
+        const response = await api('/api/sign-in', { password: $('password').value });
+        if (!response.ok) {
+          $('sign-in-error').textContent = await errorMessage(response);
+          $('sign-in-error').hidden = false;
+          return;
+        }
+        $('password').value = '';
+        load();
+      });
+
+      $('sign-out').addEventListener('click', async () => {
+        await api('/api/sign-out', {});
+        load();
+      });
+
+      function selectLanguage(language) {
+        if (!EXAMPLES[language]) language = 'python';
+        if (state.editorReady) drafts[state.language] = $('code').value;
+        state.editorReady = true;
+        state.language = language;
+        store.set('runner.language', language);
+        for (const tab of $('tabs').querySelectorAll('button')) {
+          tab.setAttribute('aria-selected', String(tab.dataset.language === language));
+        }
+        $('examples').innerHTML =
+          '<option value="">Load an example</option>' +
+          EXAMPLES[language].map((example, index) => `<option value="${index}">${example.name}</option>`).join('');
+        $('code').value = drafts[language] ?? store.get(`runner.draft.${language}`) ?? EXAMPLES[language][0].code;
+        renderEditorFacts();
+      }
+
+      function renderEditorFacts() {
+        const image = state.images[state.language] ?? '';
+        const seconds = state.limits?.runTimeoutSeconds;
+        $('editor-facts').innerHTML = `<span>Image <strong>${image}</strong></span><span>Limit <strong>${seconds} s</strong></span>`;
+      }
+
+      $('tabs').addEventListener('click', (event) => {
+        const language = event.target.closest('button')?.dataset.language;
+        if (language && language !== state.language) selectLanguage(language);
+      });
+
+      $('examples').addEventListener('change', (event) => {
+        const example = EXAMPLES[state.language][Number(event.target.value)];
+        if (example) {
+          $('code').value = example.code;
+          store.set(`runner.draft.${state.language}`, example.code);
+        }
+        event.target.value = '';
+      });
+
+      $('code').addEventListener('input', () => store.set(`runner.draft.${state.language}`, $('code').value));
+      $('code').addEventListener('keydown', (event) => {
+        if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) {
+          event.preventDefault();
+          run();
+        } else if (event.key === 'Tab' && !event.shiftKey) {
+          event.preventDefault();
+          const indent = state.language === 'python' ? '    ' : '  ';
+          event.target.setRangeText(indent, event.target.selectionStart, event.target.selectionEnd, 'end');
+        }
+      });
+
+      const output = $('output');
+      function append(text, className) {
+        if (output.querySelector('.empty')) output.textContent = '';
+        const span = document.createElement('span');
+        if (className) span.className = className;
+        span.textContent = text;
+        output.append(span);
+        output.scrollTop = output.scrollHeight;
+      }
+
+      function setPhase(text, dot) {
+        $('phase').textContent = text;
+        $('dot').className = `dot ${dot ?? ''}`;
+      }
+
+      function formatSeconds(ms) {
+        return `${(ms / 1000).toFixed(ms < 10_000 ? 2 : 1)} s`;
+      }
+
+      const STATUS_TEXT = {
+        exited: 'Finished',
+        timed_out: 'Stopped at the time limit',
+        output_limit: 'Stopped: too much output',
+        cancelled: 'Stopped',
+      };
+
+      function showResult(exit, bootMs) {
+        const failed = exit.status !== 'exited' || exit.exitCode !== 0;
+        setPhase(STATUS_TEXT[exit.status] ?? 'Finished', failed ? 'bad' : 'ok');
+        const code = exit.exitCode === null ? exit.signal ?? 'none' : exit.exitCode;
+        $('result-facts').innerHTML =
+          `<span>Exit code <strong class="${failed ? 'bad' : ''}">${code}</strong></span>` +
+          `<span>Ran for <strong>${formatSeconds(exit.durationMs)}</strong></span>` +
+          (bootMs !== null ? `<span>microVM ready in <strong>${formatSeconds(bootMs)}</strong></span>` : '') +
+          `<span>microVM stopped</span>`;
+      }
+
+      async function run() {
+        if (state.running) return;
+        const code = $('code').value;
+        if (!code.trim()) return;
+        $('run-error').hidden = true;
+        output.textContent = '';
+        $('result-facts').textContent = '';
+        setPhase('Sending…', 'live');
+        const controller = new AbortController();
+        state.running = controller;
+        $('run').disabled = true;
+        $('stop').hidden = false;
+        let bootMs = null;
+        let finished = false;
+        let exited = false;
+
+        try {
+          const response = await fetch('/api/run', {
+            method: 'POST',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({ language: state.language, code }),
+            signal: controller.signal,
+          });
+          if (response.status === 401) return load();
+          if (!response.ok) throw new Error(await errorMessage(response));
+
+          const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
+          let buffer = '';
+          for (;;) {
+            const { value, done } = await reader.read();
+            if (done) break;
+            buffer += value;
+            let boundary;
+            while ((boundary = buffer.indexOf('\n\n')) !== -1) {
+              const block = buffer.slice(0, boundary);
+              buffer = buffer.slice(boundary + 2);
+              const event = /^event: (.*)$/m.exec(block)?.[1];
+              const data = JSON.parse(/^data: (.*)$/m.exec(block)?.[1] ?? '{}');
+              if (event === 'status' && data.phase === 'starting') setPhase(`Starting a microVM from ${data.image}…`, 'live');
+              if (event === 'status' && data.phase === 'running') {
+                bootMs = data.bootMs;
+                setPhase(`Running in microVM ${data.microvmId.slice(0, 8)}`, 'live');
+              }
+              if (event === 'stdout') append(data.text);
+              if (event === 'stderr') append(data.text, 'stderr');
+              if (event === 'exit') {
+                finished = true;
+                exited = true;
+                if (data.status === 'output_limit') append('\n[output limit reached, program stopped]\n', 'note');
+                if (data.status === 'timed_out') append(`\n[stopped after ${state.limits.runTimeoutSeconds} seconds]\n`, 'note');
+                showResult(data, bootMs);
+              }
+              if (event === 'error') {
+                finished = true;
+                setPhase('Run failed', 'bad');
+                $('run-error').textContent = data.message;
+                $('run-error').hidden = false;
+              }
+              if (event === 'usage') renderUsage(data);
+            }
+          }
+          if (!finished) throw new Error('The connection ended before the run finished.');
+        } catch (error) {
+          if (controller.signal.aborted) {
+            setPhase('Stopped', 'bad');
+            append('\n[stopped from the browser]\n', 'note');
+          } else {
+            setPhase('Run failed', 'bad');
+            $('run-error').textContent = error.message;
+            $('run-error').hidden = false;
+          }
+          api('/api/session')
+            .then((response) => response.json())
+            .then((data) => renderUsage(data.usage))
+            .catch(() => {});
+        } finally {
+          state.running = null;
+          $('run').disabled = false;
+          $('stop').hidden = true;
+          if (exited && !output.textContent) output.innerHTML = '<span class="empty">The program printed nothing.</span>';
+        }
+      }
+
+      $('run').addEventListener('click', run);
+      $('stop').addEventListener('click', () => state.running?.abort());
+      $('clear').addEventListener('click', () => {
+        output.innerHTML = '<span class="empty">Run a snippet to see its output here, line by line as it is printed.</span>';
+        $('result-facts').textContent = '';
+        setPhase('Output');
+      });
+
+      load().catch(() => {
+        show('sign-in-view');
+        $('sign-in-error').textContent = 'The app could not be reached. Reload the page to try again.';
+        $('sign-in-error').hidden = false;
+      });
+    </script>
+  </body>
+</html>

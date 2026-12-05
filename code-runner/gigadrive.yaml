@@ -1,0 +1,17 @@
+version: 4
+
+services:
+  databases:
+    # Holds the run and sign-in counts behind the rate limits, shared by every instance.
+    main: ~
+
+functions:
+  # A functions entry replaces the NestJS preset's, so the entrypoint, runtime and memory
+  # are restated in full next to the longer max_duration a run needs.
+  dist/main.js:
+    runtime: node-22
+    memory: 512
+    # Up to 45 s to start a microVM, plus RUN_TIMEOUT_SECONDS (at most 120 s) to run.
+    max_duration: 300
+    # The page served at /, read from disk at start.
+    includeFiles: public/**
