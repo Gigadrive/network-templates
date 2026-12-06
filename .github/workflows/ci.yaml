@@ -132,7 +132,10 @@ jobs:
       - run: bundle exec jekyll build
         env:
           JEKYLL_ENV: production
-      - run: test -f _site/index.html
+      - name: Serve the site and load the first page
+        run: |
+          python3 -m http.server 4000 --bind 127.0.0.1 --directory _site >app.log 2>&1 &
+          ../.github/scripts/smoke.sh http://127.0.0.1:4000/ app.log
 
   rails-journal:
     name: ${{ matrix.dir }}

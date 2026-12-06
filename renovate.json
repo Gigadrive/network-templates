@@ -51,12 +51,13 @@
       "groupName": "non-major dependencies"
     },
     {
-      "description": "Merge non-major updates and lockfile refreshes on their own once CI passes",
+      "description": "Merge non-major updates, digest pins and lockfile refreshes on their own once CI passes",
       "matchUpdateTypes": [
         "minor",
         "patch",
         "pin",
         "digest",
+        "pinDigest",
         "lockFileMaintenance"
       ],
       "automerge": true,
