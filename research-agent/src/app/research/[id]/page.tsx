@@ -6,11 +6,13 @@ import { Activity } from '@/components/activity';
 import { Report } from '@/components/report';
 import { db, schema } from '@/db';
 import { statusLabel, timeAgo } from '@/lib/format';
+import { closeAbandonedResearch } from '@/lib/reaper';
 import { isSignedIn } from '@/lib/session';
 
 export default async function ResearchPage({ params }: { params: Promise<{ id: string }> }) {
   if (!(await isSignedIn())) redirect('/');
   const { id } = await params;
+  await closeAbandonedResearch();
   const [row] = await db.select().from(schema.research).where(eq(schema.research.id, id));
   if (!row) notFound();
 

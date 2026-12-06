@@ -1,4 +1,13 @@
-import { decideNext, failResearch, finishResearch, outlineReport, planResearch, useTool, writeSection } from './steps';
+import {
+  decideNext,
+  failResearch,
+  finishResearch,
+  outlineReport,
+  planResearch,
+  prepareSandbox,
+  useTool,
+  writeSection,
+} from './steps';
 import type { Note } from './types';
 
 /** Tool calls (search, fetch, Python) before the agent has to write. */
@@ -25,9 +34,10 @@ export async function researchWorkflow(researchId: string, question: string): Pr
 
     const notes: Note[] = [];
     for (let call = 0; call < MAX_TOOL_CALLS; call++) {
-      const action = await decideNext(researchId, question, plan, notes, MAX_TOOL_CALLS - call);
+      const action = await decideNext(researchId, question, plan, notes, call, MAX_TOOL_CALLS - call);
       if (action.tool === 'write') break;
-      notes.push(await useTool(researchId, action));
+      const vmId = await prepareSandbox(researchId, action.tool === 'python' ? 'python' : 'web');
+      notes.push(await useTool(vmId, call, action));
     }
 
     const sources = collectSources(notes);

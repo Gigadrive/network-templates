@@ -7,6 +7,7 @@ import { db, schema } from '@/db';
 import { config } from '@/lib/config';
 import { statusLabel, timeAgo } from '@/lib/format';
 import { isSignInConfigured, isSignedIn } from '@/lib/session';
+import { closeAbandonedResearch } from '@/lib/reaper';
 import { getUsage } from '@/lib/usage';
 
 const EXAMPLES = [
@@ -35,6 +36,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ q
   }
 
   const { q } = await searchParams;
+  await closeAbandonedResearch();
   const [usage, rows] = await Promise.all([
     getUsage(),
     db.select().from(schema.research).orderBy(desc(schema.research.createdAt)).limit(50),
@@ -47,7 +49,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ q
         <h1>What should the agent research?</h1>
         <p className="muted">
           It plans, searches and reads sources, runs small calculations in a sandbox, and writes a cited report. That
-          takes a few minutes; you can close the tab and come back.
+          usually takes a minute or two; you can close the tab and come back.
         </p>
         <AskForm
           initialQuestion={typeof q === 'string' ? q.slice(0, config.maxQuestionLength) : ''}

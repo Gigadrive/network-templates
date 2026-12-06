@@ -603,7 +603,8 @@ async function createEvent(
         metadata: data.eventData.metadata,
         ownerId: 'research-agent',
         projectId: 'research-agent',
-        environment: process.env.GIGADRIVE_ENVIRONMENT_SLUG ?? 'local',
+        // A label only. This app creates no hooks, and one database serves one environment.
+        environment: 'default',
         createdAt: now,
         specVersion,
         isWebhook: data.eventData.isWebhook ?? false,

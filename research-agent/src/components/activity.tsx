@@ -103,15 +103,18 @@ export function Activity({ researchId, finished }: { researchId: string; finishe
     return () => source.close();
   }, [researchId, finished, router]);
 
-  const shown = items.filter(Boolean);
+  // A step that was retried after writing its line writes it again under the same key: keep one.
+  const byKey = new Map<string, Progress>();
+  for (const item of items) if (item) byKey.set(item.key, item);
+  const shown = [...byKey.values()];
   const start = shown[0]?.at ?? 0;
   return (
     <aside className="card activity">
       <h2>Activity</h2>
       {shown.length === 0 && !ended && <p className="muted small">Waiting for the agent to start.</p>}
       <ul className="timeline">
-        {shown.map((item, i) => (
-          <Item key={i} item={item} start={start} />
+        {shown.map((item) => (
+          <Item key={item.key} item={item} start={start} />
         ))}
       </ul>
       {!ended && !finished && shown.length > 0 && <p className="muted small">Working…</p>}

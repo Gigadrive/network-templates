@@ -1,5 +1,9 @@
-/** What the page shows while a question is being researched. Each one is a chunk of the run's stream. */
-export type Progress = { at: number } & (
+/**
+ * What the page shows while a question is being researched. Each one is a chunk of the run's
+ * stream. `key` names the line it belongs to, so a step that is retried after it wrote its line
+ * replaces that line instead of adding a second one.
+ */
+export type Progress = { at: number; key: string } & (
   | { kind: 'plan'; steps: string[] }
   | { kind: 'thought'; text: string }
   | { kind: 'tool'; tool: 'search' | 'fetch' | 'python'; input: string; summary: string; ok: boolean }

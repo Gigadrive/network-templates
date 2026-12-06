@@ -52,10 +52,11 @@ export async function askQuestion(_previous: FormState, formData: FormData): Pro
     tokensReserved: config.tokensPerRun,
     createdAt: now.getTime(),
   });
+  let runId: string;
   try {
-    const run = await start(researchWorkflow, [id, question]);
-    await db.update(schema.research).set({ runId: run.runId }).where(eq(schema.research.id, id));
+    runId = (await start(researchWorkflow, [id, question])).runId;
   } catch (error) {
+    // Nothing runs, so give the reservation back.
     console.error('Could not start the research workflow', error);
     await db
       .update(schema.research)
@@ -64,5 +65,12 @@ export async function askQuestion(_previous: FormState, formData: FormData): Pro
     await settleTokens(today(now), config.tokensPerRun, 0);
     return { error: 'The research could not be started. Try again in a minute.', question };
   }
+  // The run is under way and settles its own tokens. If saving its id fails, the page still works
+  // from the research row, and the progress list stays empty.
+  await db
+    .update(schema.research)
+    .set({ runId })
+    .where(eq(schema.research.id, id))
+    .catch((error: unknown) => console.error('Could not save the run id', error));
   redirect(`/research/${id}`);
 }

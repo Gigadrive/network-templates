@@ -4,14 +4,17 @@ services:
   databases:
     main: ~
   queues:
-    # The Workflow SDK's messages: one per workflow step batch, delivered to the app.
+    # The Workflow SDK's messages, delivered to the app's workflow route.
     __wkf_workflow_:
       consumer: /api/workflow
-      # Longer than the route's maxDuration (120 s), so a delivery still running is not redelivered.
-      visibilityTimeout: 150s
+      # A delivery must answer within this, minus a second. It sits above the longest delivery
+      # (a step starts at most 5 seconds in and takes at most about 15), and below the route's
+      # maxDuration (90 seconds in src/app/api/workflow/route.js), so the queue never hands a
+      # message to a second Function while the first is still working on it.
+      visibilityTimeout: 60s
       maxAttempts: 100
 
 env:
-  # Each delivery stops starting new steps after 10 seconds and hands the rest of the run to the
-  # next message, so no single request runs long.
-  WORKFLOW_V2_TIMEOUT_MS: '10000'
+  # Each delivery stops starting new steps after 5 seconds and hands the rest of the run to the
+  # next message, so no request runs long.
+  WORKFLOW_V2_TIMEOUT_MS: '5000'

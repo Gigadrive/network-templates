@@ -16,9 +16,9 @@ export async function run(executor: Executor, sql: string, args: InArgs = []): P
   await executor.execute({ sql, args });
 }
 
-// Writes from this process take turns, so two of them never hold a write transaction on the
-// local SQLite file at once. The queue is kept on globalThis because Next.js bundles this module
-// into several server layers, each with its own module scope.
+// Writes from this process take turns, so two of them never hold the write lock on the local
+// SQLite file at once. The queue is kept on globalThis because Next.js bundles this module into
+// several server layers, each with its own module scope.
 const turnKey = Symbol.for('research-agent/world/write-turn/v1');
 const store = globalThis as typeof globalThis & Record<symbol, Promise<unknown> | undefined>;
 
@@ -28,28 +28,21 @@ function isBusy(error: unknown): boolean {
 }
 
 /**
- * Runs `fn` in one write transaction and commits it, or rolls everything back when `fn` throws.
- * Another process (another Function instance) can hold the write lock for a moment, so a busy
- * database is retried a few times with a short backoff.
+ * Runs `fn` when it is this process's turn to write, and runs it again with a short, non-blocking
+ * backoff while the database is busy (another process, such as another Function instance or
+ * Drizzle Kit, can hold the lock for a moment).
  */
-export function writeTransaction<T>(client: Client, fn: (tx: Transaction) => Promise<T>): Promise<T> {
+export function inWriteTurn<T>(fn: () => Promise<T>): Promise<T> {
   const attempt = async (): Promise<T> => {
     for (let tries = 1; ; tries++) {
-      let tx: Transaction | undefined;
       try {
-        tx = await client.transaction('write');
-        const result = await fn(tx);
-        await tx.commit();
-        return result;
+        return await fn();
       } catch (error) {
-        if (tx && !tx.closed) await tx.rollback().catch(() => undefined);
-        if (tries < 6 && isBusy(error)) {
-          await new Promise((resolve) => setTimeout(resolve, 50 * 2 ** tries));
+        if (tries < 8 && isBusy(error)) {
+          await new Promise((resolve) => setTimeout(resolve, 25 * 2 ** tries));
           continue;
         }
         throw error;
-      } finally {
-        tx?.close();
       }
     }
   };
@@ -57,4 +50,21 @@ export function writeTransaction<T>(client: Client, fn: (tx: Transaction) => Pro
   const next = previous.catch(() => undefined).then(attempt);
   store[turnKey] = next.catch(() => undefined);
   return next;
+}
+
+/** Runs `fn` in one write transaction and commits it, or rolls everything back when `fn` throws. */
+export function writeTransaction<T>(client: Client, fn: (tx: Transaction) => Promise<T>): Promise<T> {
+  return inWriteTurn(async () => {
+    const tx = await client.transaction('write');
+    try {
+      const result = await fn(tx);
+      await tx.commit();
+      return result;
+    } catch (error) {
+      if (!tx.closed) await tx.rollback().catch(() => undefined);
+      throw error;
+    } finally {
+      tx.close();
+    }
+  });
 }

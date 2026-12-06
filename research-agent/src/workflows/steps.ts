@@ -1,24 +1,25 @@
-import { and, eq, notInArray } from 'drizzle-orm';
+import { eq } from 'drizzle-orm';
 import { getWritable } from 'workflow';
 
 import { db, schema } from '@/db';
 import { ask, askJson, tokensLeft } from '@/lib/gateway';
-import { fetchPage, runPython, searchWeb, stopSandboxes } from '@/lib/sandbox';
-import { settleTokens, today } from '@/lib/usage';
+import { closeResearch } from '@/lib/outcome';
+import { fetchPage, runPython, type SandboxKind, searchWeb, startSandbox, ToolError } from '@/lib/sandbox';
 
 import type { Action, Note, Outline, Plan, Progress } from './types';
 
 // Every function here is a durable step: the Workflow SDK records its result in the event log,
 // so a step that finished never runs again, even when the run is resumed on another Function.
-// Each one does a single model call or tool call, which keeps it well inside one request.
+// Each one does a single model call, starts a microVM, or makes a single tool call, which keeps it
+// well inside one request.
 
-type ProgressInput = Progress extends infer P ? (P extends Progress ? Omit<P, 'at'> : never) : never;
+type ProgressInput = Progress extends infer P ? (P extends Progress ? Omit<P, 'at' | 'key'> : never) : never;
 
 /** Appends to the run's stream, which the page reads while the question is researched. */
-async function emit(progress: ProgressInput): Promise<void> {
+async function emit(key: string, progress: ProgressInput): Promise<void> {
   const writer = getWritable<Progress>().getWriter();
   try {
-    await writer.write({ ...progress, at: Date.now() } as Progress);
+    await writer.write({ ...progress, key, at: Date.now() } as Progress);
   } finally {
     writer.releaseLock();
   }
@@ -57,7 +58,7 @@ export async function planResearch(researchId: string, question: string): Promis
     ? plan.steps.filter((step): step is string => typeof step === 'string').slice(0, 5)
     : [];
   if (steps.length === 0) steps.push(`Find reliable sources on: ${question}`);
-  await emit({ kind: 'plan', steps });
+  await emit('plan', { kind: 'plan', steps });
   return { steps };
 }
 
@@ -66,9 +67,11 @@ export async function decideNext(
   question: string,
   plan: Plan,
   notes: Note[],
+  call: number,
   callsLeft: number
 ): Promise<Action> {
   'use step';
+  const key = `thought-${call}`;
   // Keep half of the budget for writing.
   const [row] = await db
     .select({ reserved: schema.research.tokensReserved })
@@ -76,7 +79,7 @@ export async function decideNext(
     .where(eq(schema.research.id, researchId));
   if (callsLeft <= 0 || (await tokensLeft(researchId)) < (row?.reserved ?? 0) / 2) {
     const thought = 'That is enough research; time to write the report.';
-    await emit({ kind: 'thought', text: thought });
+    await emit(key, { kind: 'thought', text: thought });
     return { tool: 'write', thought };
   }
 
@@ -98,14 +101,24 @@ export async function decideNext(
   const input = typeof answer.input === 'string' ? answer.input.trim() : '';
   const tool = answer.tool;
   if ((tool === 'search' || tool === 'fetch' || tool === 'python') && input) {
-    if (thought) await emit({ kind: 'thought', text: thought });
+    if (thought) await emit(key, { kind: 'thought', text: thought });
     return { tool, input: input.slice(0, 4_000), thought };
   }
-  await emit({ kind: 'thought', text: thought || 'Ready to write the report.' });
+  await emit(key, { kind: 'thought', text: thought || 'Ready to write the report.' });
   return { tool: 'write', thought };
 }
 
-export async function useTool(researchId: string, action: Extract<Action, { input: string }>): Promise<Note> {
+/** Starts the microVM a tool needs, or finds the one already running. */
+export async function prepareSandbox(researchId: string, kind: SandboxKind): Promise<string> {
+  'use step';
+  return startSandbox(researchId, kind);
+}
+
+export async function useTool(
+  vmId: string,
+  call: number,
+  action: Extract<Action, { input: string }>
+): Promise<Note> {
   'use step';
   const { tool, input } = action;
   let note: Note;
@@ -114,7 +127,7 @@ export async function useTool(researchId: string, action: Extract<Action, { inpu
 
   try {
     if (tool === 'search') {
-      const hits = await searchWeb(researchId, input);
+      const hits = await searchWeb(vmId, input);
       note = {
         tool,
         input,
@@ -123,26 +136,27 @@ export async function useTool(researchId: string, action: Extract<Action, { inpu
       };
       summary = hits.length ? `${hits.length} results: ${hits.slice(0, 3).map((hit) => hit.title).join(', ')}` : 'No results';
     } else if (tool === 'fetch') {
-      if (!/^https?:\/\//i.test(input)) throw new Error('Only http and https URLs can be fetched');
-      const page = await fetchPage(researchId, input);
+      if (!/^https?:\/\//i.test(input)) throw new ToolError('Only http and https URLs can be fetched');
+      const page = await fetchPage(vmId, input);
       note = { tool, input, text: page.text || '(the page has no readable text)', sources: [{ title: page.title, url: page.url }] };
       summary = `${page.title} (${page.text.length.toLocaleString('en')} characters)`;
     } else {
-      const result = await runPython(researchId, input);
+      const result = await runPython(vmId, input);
       ok = result.exitCode === 0;
       note = { tool, input, text: `exit code ${result.exitCode}\n${result.output}`, sources: [] };
       summary = result.output.split('\n').slice(0, 4).join('\n');
     }
   } catch (error) {
     // A page that does not load or a query that fails is something the agent can work around,
-    // so it becomes a note instead of failing the step. A microVM that cannot start still throws.
-    const message = error instanceof Error ? error.message : String(error);
-    if (/microVM|credential/i.test(message)) throw error;
+    // so it becomes a note instead of failing the step. Anything else, such as the microVM API
+    // not answering, fails the step, which is then retried.
+    if (!(error instanceof ToolError)) throw error;
+    const message = error.message;
     ok = false;
     note = { tool, input, text: `Failed: ${message}`, sources: [] };
     summary = message;
   }
-  await emit({ kind: 'tool', tool, input: input.slice(0, 300), summary: summary.slice(0, 300), ok });
+  await emit(`tool-${call}`, { kind: 'tool', tool, input: input.slice(0, 300), summary: summary.slice(0, 300), ok });
   return note;
 }
 
@@ -153,7 +167,7 @@ export async function outlineReport(
   sources: { title: string; url: string }[]
 ): Promise<Outline> {
   'use step';
-  await emit({ kind: 'writing', text: 'Outlining the report' });
+  await emit('outline', { kind: 'writing', text: 'Outlining the report' });
   const answer = await askJson<{ title?: unknown; sections?: unknown }>(
     researchId,
     AGENT,
@@ -186,7 +200,7 @@ export async function writeSection(
 ): Promise<string> {
   'use step';
   const section = outline.sections[index]!;
-  await emit({ kind: 'writing', text: `Writing "${section.heading}"` });
+  await emit(`section-${index}`, { kind: 'writing', text: `Writing "${section.heading}"` });
   const body = await ask(
     researchId,
     AGENT,
@@ -211,32 +225,14 @@ export async function finishResearch(
 ): Promise<void> {
   'use step';
   const report = [`# ${title}`, ...sections.map((section) => `## ${section.heading}\n\n${section.body}`)].join('\n\n');
-  const tokens = await settle(researchId, { status: 'done', report, sources: JSON.stringify(sources) });
-  await emit({ kind: 'done', tokens });
+  const tokens = await closeResearch(researchId, { status: 'done', report, sources: JSON.stringify(sources) });
+  await emit('end', { kind: 'done', tokens });
   await getWritable().close();
 }
 
 export async function failResearch(researchId: string, message: string): Promise<void> {
   'use step';
-  await settle(researchId, { status: 'failed', error: message.slice(0, 1_000) });
-  await emit({ kind: 'failed', message: message.slice(0, 500) });
+  await closeResearch(researchId, { status: 'failed', error: message });
+  await emit('end', { kind: 'failed', message: message.slice(0, 500) });
   await getWritable().close();
-}
-
-/**
- * Records the outcome, stops the microVMs and settles the day's token count with what the
- * question really used. The status check makes a retried step settle only once.
- */
-async function settle(
-  researchId: string,
-  outcome: { status: 'done' | 'failed'; report?: string; sources?: string; error?: string }
-): Promise<number> {
-  await stopSandboxes(researchId);
-  const [row] = await db
-    .update(schema.research)
-    .set({ ...outcome, finishedAt: Date.now() })
-    .where(and(eq(schema.research.id, researchId), notInArray(schema.research.status, ['done', 'failed'])))
-    .returning();
-  if (row) await settleTokens(today(new Date(row.createdAt)), row.tokensReserved, row.tokensUsed);
-  return row?.tokensUsed ?? 0;
 }

@@ -4,6 +4,7 @@ import {
   MicroVmImageNotReadyError,
   MicroVmNotFoundError,
   MicroVmQuotaExceededError,
+  type MicroVmStatus,
 } from '@gigadrive/sdk';
 import { eq } from 'drizzle-orm';
 import { FatalError, RetryableError } from 'workflow';
@@ -18,19 +19,30 @@ import { db, schema } from '@/db';
  * - `python` has outbound traffic turned off. It runs the code the model writes, which can
  *   therefore reach nothing outside its microVM.
  *
- * Both stop when the question finishes. Their own timeout stops them if the app never gets
- * that far.
+ * A microVM is started in a step of its own and used by the next one, and every command has a
+ * short limit, so no step comes near the platform's 30-second request limit. Both stop when the
+ * question finishes; their own timeout stops them if the app never gets that far.
  */
 export type SandboxKind = 'web' | 'python';
 
 const IMAGE = 'python3.13';
 const LIFETIME = '20m';
-const COMMAND_TIMEOUT_MS = 15_000;
+const CREATE_TIMEOUT_MS = 12_000;
+const WEB_TIMEOUT_MS = 12_000;
+const PYTHON_TIMEOUT_MS = 10_000;
 const MAX_OUTPUT_CHARS = 4_000;
+/** Model-written code runs as this unprivileged user, so every process it leaves behind can be found and killed. */
+const PYTHON_USER = 'nobody';
+const DONE: MicroVmStatus[] = ['stopping', 'stopped', 'failed'];
+
+/** A tool call that failed in a way the agent can work around: a page that does not load, a slow command. */
+export class ToolError extends Error {
+  override name = 'ToolError';
+}
 
 /** Search Wikipedia and fetch pages as text, with the Python standard library only. */
 const WEB_TOOL = String.raw`
-import html.parser, json, re, sys, urllib.parse, urllib.request
+import html, html.parser, json, re, sys, urllib.parse, urllib.request
 
 UA = 'research-agent/1.0 (a Gigadrive Network template)'
 
@@ -65,7 +77,7 @@ def search(query):
     params = urllib.parse.urlencode({'action': 'query', 'list': 'search', 'srsearch': query, 'srlimit': 6, 'format': 'json', 'utf8': 1})
     hits = json.loads(get('https://en.wikipedia.org/w/api.php?' + params)[2])['query']['search']
     return [{'title': h['title'], 'url': 'https://en.wikipedia.org/wiki/' + urllib.parse.quote(h['title'].replace(' ', '_')),
-             'snippet': re.sub(r'<[^>]+>', '', h['snippet'])} for h in hits]
+             'snippet': html.unescape(re.sub(r'<[^>]+>', '', h['snippet']))} for h in hits]
 
 def fetch(url):
     title = wiki_title(url)
@@ -91,13 +103,27 @@ except Exception as error:
 
 const column = { web: schema.research.webVmId, python: schema.research.pythonVmId } as const;
 
-/** The question's microVM of this kind, started now if it has none or its last one stopped. */
-async function sandboxFor(researchId: string, kind: SandboxKind): Promise<MicroVM> {
+async function stopQuietly(vm: MicroVM): Promise<void> {
+  if (DONE.includes(vm.status)) return;
+  try {
+    await vm.stop();
+  } catch (error) {
+    if (!(error instanceof MicroVmNotFoundError)) throw error;
+  }
+}
+
+/**
+ * Makes sure the question has a running microVM of this kind and returns its id. Run it in a
+ * step of its own: starting a microVM takes a few seconds.
+ */
+export async function startSandbox(researchId: string, kind: SandboxKind): Promise<string> {
   const [row] = await db.select({ id: column[kind] }).from(schema.research).where(eq(schema.research.id, researchId));
   if (row?.id) {
     try {
-      const vm = await MicroVM.get(row.id);
-      if (vm.status === 'running') return vm;
+      const current = await MicroVM.get(row.id);
+      if (current.status === 'running') return current.id;
+      // Paused, starting or failing: stop it before a new one takes its place in the column.
+      await stopQuietly(current);
     } catch (error) {
       if (!(error instanceof MicroVmNotFoundError)) throw error;
     }
@@ -111,8 +137,9 @@ async function sandboxFor(researchId: string, kind: SandboxKind): Promise<MicroV
       memoryMb: 1024,
       network: kind === 'web' ? 'allow' : 'deny',
       timeout: LIFETIME,
+      // stopSandboxes finds the question's microVMs by this, including one whose id never got saved.
       metadata: { app: 'research-agent', research: researchId, kind },
-      signal: AbortSignal.timeout(20_000),
+      signal: AbortSignal.timeout(CREATE_TIMEOUT_MS),
     });
   } catch (error) {
     if (error instanceof AuthenticationError) {
@@ -123,10 +150,19 @@ async function sandboxFor(researchId: string, kind: SandboxKind): Promise<MicroV
     }
     throw error;
   }
-  // Remember it before doing anything else with it, so the question's last step can stop it.
   await db.update(schema.research).set({ [kind === 'web' ? 'webVmId' : 'pythonVmId']: vm.id }).where(eq(schema.research.id, researchId));
   if (kind === 'web') await vm.files.write('/workspace/web.py', WEB_TOOL);
-  return vm;
+  return vm.id;
+}
+
+async function running(vmId: string): Promise<MicroVM> {
+  try {
+    const vm = await MicroVM.get(vmId);
+    if (vm.status === 'running') return vm;
+  } catch (error) {
+    if (!(error instanceof MicroVmNotFoundError)) throw error;
+  }
+  throw new ToolError('The sandbox stopped before the tool could run. The next tool call starts a new one.');
 }
 
 function clip(text: string, max = MAX_OUTPUT_CHARS): string {
@@ -136,48 +172,72 @@ function clip(text: string, max = MAX_OUTPUT_CHARS): string {
 export type SearchHit = { title: string; url: string; snippet: string };
 export type Page = { url: string; title: string; text: string };
 
-async function webTool<T>(researchId: string, command: 'search' | 'fetch', arg: string): Promise<T> {
-  const vm = await sandboxFor(researchId, 'web');
-  const result = await vm.run('python3', ['/workspace/web.py', command, arg], { timeout: COMMAND_TIMEOUT_MS });
-  if (result.timedOut) throw new Error(`${command} took longer than ${COMMAND_TIMEOUT_MS / 1000} seconds`);
-  const parsed = JSON.parse(result.stdout.trim() || '{}') as { ok?: boolean; result?: T; error?: string };
-  if (!parsed.ok || parsed.result === undefined) throw new Error(parsed.error ?? (clip(result.stderr, 300) || 'no output'));
+async function webTool<T>(vmId: string, command: 'search' | 'fetch', arg: string): Promise<T> {
+  const vm = await running(vmId);
+  const result = await vm.run('python3', ['/workspace/web.py', command, arg], { timeout: WEB_TIMEOUT_MS });
+  if (result.timedOut) throw new ToolError(`${command} took longer than ${WEB_TIMEOUT_MS / 1000} seconds`);
+  let parsed: { ok?: boolean; result?: T; error?: string };
+  try {
+    parsed = JSON.parse(result.stdout.trim() || '{}') as typeof parsed;
+  } catch {
+    throw new ToolError(clip(result.stderr || result.stdout, 300) || 'The tool printed no result');
+  }
+  if (!parsed.ok || parsed.result === undefined) throw new ToolError(parsed.error ?? (clip(result.stderr, 300) || 'no output'));
   return parsed.result;
 }
 
-export function searchWeb(researchId: string, query: string): Promise<SearchHit[]> {
-  return webTool<SearchHit[]>(researchId, 'search', query);
+export function searchWeb(vmId: string, query: string): Promise<SearchHit[]> {
+  return webTool<SearchHit[]>(vmId, 'search', query);
 }
 
-export function fetchPage(researchId: string, url: string): Promise<Page> {
-  return webTool<Page>(researchId, 'fetch', url);
+export function fetchPage(vmId: string, url: string): Promise<Page> {
+  return webTool<Page>(vmId, 'fetch', url);
 }
 
-/** Runs model-written Python with no network access. Output is cut to a few thousand characters. */
-export async function runPython(researchId: string, code: string): Promise<{ output: string; exitCode: number | null }> {
-  const vm = await sandboxFor(researchId, 'python');
+/**
+ * Runs model-written Python with no network access, as an unprivileged user. The command limit
+ * kills the program, not processes it started in the background, so everything that user still
+ * runs afterwards is killed too, before the microVM is used again.
+ */
+export async function runPython(vmId: string, code: string): Promise<{ output: string; exitCode: number | null }> {
+  const vm = await running(vmId);
   await vm.files.write('/workspace/main.py', code);
-  const result = await vm.run('python3', ['/workspace/main.py'], { cwd: '/workspace', timeout: COMMAND_TIMEOUT_MS });
+  const result = await vm.run('python3', ['/workspace/main.py'], { user: PYTHON_USER, cwd: '/tmp', timeout: PYTHON_TIMEOUT_MS });
+  // kill(-1) signals every process this user may signal, which is all of its own, except itself.
+  await vm.run('python3', ['-c', 'import os, signal\ntry: os.kill(-1, signal.SIGKILL)\nexcept ProcessLookupError: pass'], {
+    user: PYTHON_USER,
+    timeout: 3_000,
+  });
   const output = [result.stdout, result.stderr].filter(Boolean).join('\n').trim();
   return {
-    output: clip(result.timedOut ? `${output}\n[stopped after ${COMMAND_TIMEOUT_MS / 1000} seconds]` : output || '(no output)'),
+    output: clip(result.timedOut ? `${output}\n[stopped after ${PYTHON_TIMEOUT_MS / 1000} seconds]` : output || '(no output)'),
     exitCode: result.exitCode,
   };
 }
 
-/** Stops the question's microVMs. Safe to call more than once. */
+/**
+ * Stops every microVM of the question: the ones it saved, and any it started without saving the
+ * id (a create that timed out after the platform began it, or a database write that failed).
+ * Safe to call more than once.
+ */
 export async function stopSandboxes(researchId: string): Promise<void> {
   const [row] = await db
     .select({ web: schema.research.webVmId, python: schema.research.pythonVmId })
     .from(schema.research)
     .where(eq(schema.research.id, researchId));
+  const stopped = new Set<string>();
   for (const id of [row?.web, row?.python]) {
     if (!id) continue;
     try {
-      const vm = await MicroVM.get(id);
-      if (vm.status !== 'stopped' && vm.status !== 'stopping' && vm.status !== 'failed') await vm.stop();
+      await stopQuietly(await MicroVM.get(id));
     } catch (error) {
       if (!(error instanceof MicroVmNotFoundError)) throw error;
+    }
+    stopped.add(id);
+  }
+  for (const status of ['pending', 'starting', 'running', 'paused'] as const) {
+    for await (const vm of MicroVM.list({ status })) {
+      if (vm.metadata.research === researchId && !stopped.has(vm.id)) await stopQuietly(vm);
     }
   }
 }

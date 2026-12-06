@@ -5,6 +5,11 @@ import { db, schema } from '@/db';
 import { isSignedIn } from '@/lib/session';
 import type { Progress } from '@/workflows/types';
 
+async function isOver(id: string): Promise<boolean> {
+  const [row] = await db.select({ status: schema.research.status }).from(schema.research).where(eq(schema.research.id, id));
+  return row?.status === 'done' || row?.status === 'failed';
+}
+
 /** A connection ends after this long; the browser reconnects and continues where it stopped. */
 const CONNECTION_MS = 25_000;
 
@@ -55,8 +60,9 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
           index++;
         }
         // The stream ends when the workflow closes it. A run that stopped without closing it
-        // (it crashed outside a step) is over too, or the browser would reconnect forever.
-        ended = !timedOut || ['completed', 'failed', 'cancelled'].includes(await run.status);
+        // (it crashed outside a step, or was closed as abandoned) is over too, or the browser
+        // would reconnect for ever.
+        ended = !timedOut || (await isOver(id)) || ['completed', 'failed', 'cancelled'].includes(await run.status);
       } catch (error) {
         console.error('Reading the progress stream failed', error);
       } finally {
