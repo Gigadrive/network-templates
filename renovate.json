@@ -1,0 +1,112 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "extends": [
+    "config:recommended",
+    "helpers:pinGitHubActionDigests",
+    ":semanticCommits"
+  ],
+  "timezone": "UTC",
+  "schedule": [
+    "after 02:00 and before 06:00 on monday"
+  ],
+  "dependencyDashboard": true,
+  "labels": [
+    "dependencies"
+  ],
+  "minimumReleaseAge": "3 days",
+  "prConcurrentLimit": 10,
+  "prHourlyLimit": 4,
+  "rebaseWhen": "conflicted",
+  "npm": {
+    "postUpdateOptions": [
+      "pnpmDedupe"
+    ]
+  },
+  "lockFileMaintenance": {
+    "enabled": true,
+    "schedule": [
+      "after 02:00 and before 06:00 on the first day of the month"
+    ]
+  },
+  "packageRules": [
+    {
+      "description": "Each template gets its own branches and pull requests, so a break in one never holds up the others",
+      "matchFileNames": [
+        "*/**"
+      ],
+      "additionalBranchPrefix": "{{parentDir}}-",
+      "semanticCommitScope": "{{parentDir}}"
+    },
+    {
+      "description": "One pull request per template for its non-major updates",
+      "matchFileNames": [
+        "*/**"
+      ],
+      "matchUpdateTypes": [
+        "minor",
+        "patch",
+        "pin",
+        "digest"
+      ],
+      "groupName": "non-major dependencies"
+    },
+    {
+      "description": "Merge non-major updates and lockfile refreshes on their own once CI passes",
+      "matchUpdateTypes": [
+        "minor",
+        "patch",
+        "pin",
+        "digest",
+        "lockFileMaintenance"
+      ],
+      "automerge": true,
+      "automergeType": "pr",
+      "platformAutomerge": true
+    },
+    {
+      "description": "Major updates usually need code changes: open the pull request, never merge it on its own",
+      "matchUpdateTypes": [
+        "major"
+      ],
+      "automerge": false
+    },
+    {
+      "description": "Every JavaScript template declares pnpm@10.28.1 (CONTRIBUTING.md); bump it by hand across all of them",
+      "matchDepNames": [
+        "pnpm"
+      ],
+      "matchDepTypes": [
+        "packageManager"
+      ],
+      "enabled": false
+    },
+    {
+      "description": "A runtime version must exist on the platform's build image before a template asks for it, so these wait for a person",
+      "matchDatasources": [
+        "ruby-version",
+        "docker"
+      ],
+      "groupName": "runtime",
+      "automerge": false
+    },
+    {
+      "description": "CI runs Node 22, the runtime the templates deploy on (node-22 in gigadrive.yaml)",
+      "matchManagers": [
+        "github-actions"
+      ],
+      "matchDepNames": [
+        "node"
+      ],
+      "enabled": false
+    },
+    {
+      "description": "GitHub Actions in one pull request",
+      "matchManagers": [
+        "github-actions"
+      ],
+      "additionalBranchPrefix": "",
+      "semanticCommitScope": "ci",
+      "groupName": "GitHub Actions"
+    }
+  ]
+}

@@ -1,0 +1,219 @@
+# Every template installs from its lockfile, type-checks, builds and starts, and its first page
+# answers without a server error, the way a reader's first local run goes. The last job, "CI ok",
+# is the one check branch protection requires, so adding a template never means editing the
+# protection rules.
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  contract:
+    name: Repository contract
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Every template follows CONTRIBUTING.md and has a CI job
+        run: |
+          status=0
+          fail() { echo "::error::$1"; status=1; }
+          if git ls-files | grep -q '\(^\|/\)\.gigadrive/'; then fail "A .gigadrive/ link is committed"; fi
+          for dir in */; do
+            dir=${dir%/}
+            [[ -f $dir/README.md ]] || fail "$dir has no README.md"
+            grep -qx '\.gigadrive/' "$dir/.gitignore" 2>/dev/null || fail "$dir/.gitignore does not list .gigadrive/"
+            ls "$dir"/{pnpm-lock.yaml,composer.lock,Gemfile.lock,uv.lock,requirements.txt} >/dev/null 2>&1 \
+              || fail "$dir has no lockfile"
+            if [[ -f $dir/package.json ]]; then
+              [[ $(jq -r .packageManager "$dir/package.json") == pnpm@10.28.1 ]] \
+                || fail "$dir/package.json does not declare pnpm@10.28.1"
+            fi
+            grep -q "dir: $dir\$" .github/workflows/ci.yaml || fail "$dir has no job in .github/workflows/ci.yaml"
+          done
+          exit $status
+
+  node:
+    name: ${{ matrix.dir }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - dir: ai-chat
+            env: .env
+            start: node --env-file-if-exists=.env .output/server/index.mjs
+          - dir: code-runner
+            env: .env.local
+            start: pnpm start
+          - dir: csv-import
+            env: .env
+            start: pnpm start
+          - dir: file-drop
+            env: .env
+            start: node --env-file-if-exists=.env build
+          - dir: link-shortener
+            env: .env.local
+            start: pnpm start
+          - dir: live-poll
+            env: .env
+            start: pnpm start
+          - dir: photo-portfolio
+            env: .env.local
+            start: pnpm start
+          - dir: research-agent
+            env: .env.local
+            start: pnpm start
+          - dir: uptime-monitor
+            env: .env
+            start: node --env-file-if-exists=.env build
+          - dir: webhook-relay
+            env: .env
+            start: pnpm start
+    defaults:
+      run:
+        working-directory: ${{ matrix.dir }}
+    env:
+      GIGADRIVE_DATABASE_MAIN_URL: file:local.db
+      PORT: '3000'
+      NEXT_TELEMETRY_DISABLED: '1'
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+        with:
+          package_json_file: ${{ matrix.dir }}/package.json
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: ${{ matrix.dir }}/pnpm-lock.yaml
+      - run: ../.github/scripts/ci-env.sh . ${{ matrix.env }}
+      - run: pnpm install --frozen-lockfile
+      - name: Type-check
+        run: |
+          pnpm run --if-present typecheck
+          pnpm run --if-present check
+      - run: pnpm build
+      - name: Start and load the first page
+        run: |
+          ${{ matrix.start }} >app.log 2>&1 &
+          ../.github/scripts/smoke.sh http://127.0.0.1:3000/ app.log
+
+  docs-site:
+    name: ${{ matrix.dir }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      matrix:
+        include:
+          - dir: docs-site
+    defaults:
+      run:
+        working-directory: docs-site
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ruby/setup-ruby@v1
+        with:
+          working-directory: docs-site
+          bundler-cache: true
+      - run: bundle exec jekyll build
+        env:
+          JEKYLL_ENV: production
+      - run: test -f _site/index.html
+
+  rails-journal:
+    name: ${{ matrix.dir }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      matrix:
+        include:
+          - dir: rails-journal
+    defaults:
+      run:
+        working-directory: rails-journal
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ruby/setup-ruby@v1
+        with:
+          working-directory: rails-journal
+          bundler-cache: true
+      - name: Production build
+        run: bin/rails assets:precompile
+        env:
+          RAILS_ENV: production
+          SECRET_KEY_BASE_DUMMY: '1'
+      - run: ../.github/scripts/ci-env.sh . .env
+      - run: bin/rails db:prepare
+      - name: Start and load the first page
+        run: |
+          set -a; . ./.env; set +a
+          bin/rails server -p 3000 >app.log 2>&1 &
+          ../.github/scripts/smoke.sh http://127.0.0.1:3000/ app.log
+
+  laravel-files:
+    name: ${{ matrix.dir }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      matrix:
+        include:
+          - dir: laravel-files
+    defaults:
+      run:
+        working-directory: laravel-files
+    steps:
+      - uses: actions/checkout@v7
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.4'
+          tools: composer:v2
+      - run: composer validate --strict
+      - run: composer install --no-interaction --prefer-dist
+      - run: ../.github/scripts/ci-env.sh . .env
+      - run: php artisan key:generate
+      - name: Start and load the first page
+        run: |
+          php artisan serve --port=8000 >app.log 2>&1 &
+          ../.github/scripts/smoke.sh http://127.0.0.1:8000/ app.log
+
+  page-archiver:
+    name: ${{ matrix.dir }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      matrix:
+        include:
+          - dir: page-archiver
+    defaults:
+      run:
+        working-directory: page-archiver
+    steps:
+      - uses: actions/checkout@v7
+      - run: docker build -t page-archiver .
+      - run: ../.github/scripts/ci-env.sh . .env
+      - name: Start and load the first page
+        run: |
+          docker run --rm -p 8080:8080 --env-file .env page-archiver >app.log 2>&1 &
+          ../.github/scripts/smoke.sh http://127.0.0.1:8080/ app.log
+
+  ci-ok:
+    name: CI ok
+    if: always()
+    needs: [contract, node, docs-site, rails-journal, laravel-files, page-archiver]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Every job passed
+        run: |
+          echo '${{ toJSON(needs) }}' | jq -e 'all(.[]; .result == "success")' >/dev/null \
+            || { echo "::error::A CI job failed or was cancelled"; exit 1; }
