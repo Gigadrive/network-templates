@@ -32,8 +32,11 @@ jobs:
             dir=${dir%/}
             [[ -f $dir/README.md ]] || fail "$dir has no README.md"
             grep -qx '\.gigadrive/' "$dir/.gitignore" 2>/dev/null || fail "$dir/.gitignore does not list .gigadrive/"
-            ls "$dir"/{pnpm-lock.yaml,composer.lock,Gemfile.lock,uv.lock,requirements.txt} >/dev/null 2>&1 \
-              || fail "$dir has no lockfile"
+            lockfiles=0
+            for lockfile in pnpm-lock.yaml composer.lock Gemfile.lock uv.lock requirements.txt; do
+              [[ -f $dir/$lockfile ]] && lockfiles=$((lockfiles + 1))
+            done
+            ((lockfiles > 0)) || fail "$dir has no lockfile"
             if [[ -f $dir/package.json ]]; then
               [[ $(jq -r .packageManager "$dir/package.json") == pnpm@10.28.1 ]] \
                 || fail "$dir/package.json does not declare pnpm@10.28.1"
