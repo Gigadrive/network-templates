@@ -67,7 +67,8 @@ jobs:
             start: pnpm start
           - dir: emdash-blog
             env: .env
-            start: pnpm start
+            # Astro's Node server listens on `localhost`, which resolves to ::1 on the runner.
+            start: HOST=0.0.0.0 pnpm start
           - dir: file-drop
             env: .env
             start: node --env-file-if-exists=.env build
