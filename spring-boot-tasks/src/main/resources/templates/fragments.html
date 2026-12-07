@@ -1,0 +1,24 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="en">
+<head th:fragment="head(title)">
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title th:text="${title}">Tasks</title>
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/app.css">
+</head>
+<body>
+<header th:fragment="header" class="top">
+  <a class="brand" href="/">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="4"/><path d="m8 12 3 3 5-6"/></svg>
+    Tasks
+  </a>
+  <form th:action="@{/logout}" method="post">
+    <button class="ghost" type="submit">Sign out</button>
+  </form>
+</header>
+<footer th:fragment="footer" class="foot">
+  <a href="https://gigadrive.de/network/templates/spring-boot-tasks">A Gigadrive Network template</a>
+</footer>
+</body>
+</html>

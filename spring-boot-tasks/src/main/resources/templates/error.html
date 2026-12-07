@@ -1,0 +1,16 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="en">
+<head th:replace="~{fragments :: head('Tasks')}"></head>
+<body>
+<div class="page signin">
+  <main>
+    <h1 th:text="${status == 404} ? 'Not found' : (${status == 403} ? 'Not allowed' : 'Something went wrong')">Something went wrong</h1>
+    <p class="muted" th:if="${status == 404}">That task does not exist, or someone deleted it.</p>
+    <p class="muted" th:if="${status == 403}">The form expired or came from another site. Go back, reload the page and try again.</p>
+    <p class="muted" th:if="${status != 404 and status != 403}">The board could not load. Try again in a moment.</p>
+    <p><a href="/">Back to the board</a></p>
+  </main>
+  <footer th:replace="~{fragments :: footer}"></footer>
+</div>
+</body>
+</html>

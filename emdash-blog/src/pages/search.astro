@@ -1,0 +1,57 @@
+---
+import { search, SearchUnavailableError, type SearchResponse } from 'emdash';
+
+import Base from '../layouts/Base.astro';
+
+const query = Astro.url.searchParams.get('q')?.trim() ?? '';
+
+let response: SearchResponse = { items: [] };
+let unavailable = false;
+if (query) {
+  try {
+    response = await search(query, { collections: ['posts'], limit: 30 });
+  } catch (error) {
+    if (!(error instanceof SearchUnavailableError)) throw error;
+    unavailable = true;
+  }
+}
+
+// The snippet comes from the first indexed field that matched, which is often
+// the title itself. Show it only when it adds something.
+const plain = (html: string) => html.replace(/<\/?mark>/g, '').replace(/&(amp|lt|gt|quot|#39);/g, (_, e) => ({ amp: '&', lt: '<', gt: '>', quot: '"', '#39': "'" })[e as string]!);
+const rows = response.items.map((item) => ({
+  href: `/posts/${item.slug ?? item.id}`,
+  title: item.title ?? 'Untitled',
+  snippet: item.snippet && plain(item.snippet) !== (item.title ?? '') ? item.snippet : undefined,
+}));
+---
+
+<Base title={query ? `Search: ${query}` : 'Search'} robots="noindex">
+  <header class="page-head">
+    <h1>Search</h1>
+    <form class="search-form" action="/search" method="get" role="search">
+      <label class="sr-only" for="q">Search posts</label>
+      <input id="q" name="q" type="search" value={query} placeholder="Ferries, Quebec, karst…" autofocus />
+      <button class="button" type="submit">Search</button>
+    </form>
+  </header>
+
+  {unavailable && <p class="empty-line">Search is not available right now. Try again in a moment.</p>}
+  {
+    query && !unavailable && response.items.length === 0 && (
+      <p class="empty-line">No posts match “{query}”. Try a shorter or different word.</p>
+    )
+  }
+  {
+    rows.length > 0 && (
+      <ol class="results">
+        {rows.map((row) => (
+          <li>
+            <a href={row.href}>{row.title}</a>
+            {row.snippet && <p set:html={row.snippet} />}
+          </li>
+        ))}
+      </ol>
+    )
+  }
+</Base>

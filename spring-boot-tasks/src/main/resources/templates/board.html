@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="en">
+<head th:replace="~{fragments :: head('Tasks')}"></head>
+<body>
+<div class="page">
+  <header th:replace="~{fragments :: header}"></header>
+
+  <main>
+    <form class="add" th:action="@{/tasks}" method="post">
+      <input type="hidden" name="who" th:value="${who}">
+      <label class="grow">
+        <span>Task</span>
+        <input name="title" th:value="${input.title}" maxlength="200" placeholder="What needs doing?" required autofocus>
+      </label>
+      <label>
+        <span>Who</span>
+        <input name="assignee" th:value="${input.assignee}" maxlength="80" list="people" placeholder="Anyone">
+      </label>
+      <label>
+        <span>Due</span>
+        <input name="due" type="date" th:value="${input.due}">
+      </label>
+      <label>
+        <span>Priority</span>
+        <select name="priority">
+          <option th:each="p : ${priorities}" th:value="${p}" th:text="${p.label()}"
+                  th:selected="${p.name() == input.priority}">Normal</option>
+        </select>
+      </label>
+      <button type="submit">Add task</button>
+      <datalist id="people">
+        <option th:each="person : ${people}" th:value="${person}"></option>
+      </datalist>
+    </form>
+    <p class="error" th:if="${error}" th:text="${error}" role="alert"></p>
+
+    <nav class="people" th:unless="${people.isEmpty()}" aria-label="Show tasks for">
+      <a th:href="@{/}" th:classappend="${who == null} ? 'on'">Everyone</a>
+      <a th:each="person : ${people}" th:href="@{/(who=${person})}" th:text="${person}"
+         th:classappend="${person == who} ? 'on'">Name</a>
+    </nav>
+
+    <div class="board">
+      <section class="column" th:each="column : ${columns}">
+        <h2>
+          <span th:text="${column.status().label()}">To do</span>
+          <span class="count" th:text="${column.tasks().size()}">0</span>
+        </h2>
+        <p class="empty" th:if="${column.tasks().isEmpty()}"
+           th:text="${column.status().name() == 'todo'} ? 'Nothing to do. Add a task above.' : 'Nothing here yet.'">Nothing here yet.</p>
+        <article class="card" th:each="task : ${column.tasks()}">
+          <a class="title" th:href="@{/tasks/{id}(id=${task.id()})}" th:text="${task.title()}">Task</a>
+          <div class="meta">
+            <span class="badge high" th:if="${task.priority().name() == 'high'}">High</span>
+            <span th:if="${!task.assignee().isEmpty()}" th:text="${task.assignee()}">Name</span>
+            <span th:if="${task.due() != null}" th:classappend="${task.overdue()} ? 'late'"
+                  th:text="${(task.overdue() ? 'Overdue, ' : 'Due ') + #temporals.format(task.due(), 'd MMM')}">Due</span>
+          </div>
+          <div class="moves">
+            <form th:if="${task.status().previous() != null}" th:action="@{/tasks/{id}/move(id=${task.id()})}" method="post">
+              <input type="hidden" name="status" th:value="${task.status().previous()}">
+              <input type="hidden" name="who" th:value="${who}">
+              <button class="icon" type="submit" th:title="'Move to ' + ${task.status().previous().label()}"
+                      th:attr="aria-label='Move to ' + ${task.status().previous().label()}">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg>
+              </button>
+            </form>
+            <form th:if="${task.status().next() != null}" th:action="@{/tasks/{id}/move(id=${task.id()})}" method="post">
+              <input type="hidden" name="status" th:value="${task.status().next()}">
+              <input type="hidden" name="who" th:value="${who}">
+              <button class="icon" type="submit" th:title="'Move to ' + ${task.status().next().label()}"
+                      th:attr="aria-label='Move to ' + ${task.status().next().label()}">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg>
+              </button>
+            </form>
+          </div>
+        </article>
+      </section>
+    </div>
+  </main>
+
+  <footer th:replace="~{fragments :: footer}"></footer>
+</div>
+</body>
+</html>

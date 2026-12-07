@@ -1,0 +1,24 @@
+version: 4
+
+services:
+  databases:
+    # EmDash's content, users, settings and the sign-in sessions. The build migrates it.
+    main: ~
+  storage:
+    buckets:
+      # Private: uploaded images reach readers through EmDash's media route.
+      media: ~
+
+functions:
+  # A functions entry replaces the Astro preset's, so the entrypoint and runtime are restated
+  # next to the extra memory the admin and image uploads need.
+  dist/server/entry.mjs:
+    runtime: node-22
+    memory: 512
+    max_duration: 30
+
+# Publishes scheduled posts and runs EmDash's housekeeping. Production deployments only;
+# requests carry CRON_SECRET, which src/pages/api/scheduled.ts checks.
+crons:
+  - path: /api/scheduled
+    schedule: '*/5 * * * *'

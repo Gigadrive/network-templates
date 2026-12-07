@@ -33,7 +33,7 @@ jobs:
             [[ -f $dir/README.md ]] || fail "$dir has no README.md"
             grep -qx '\.gigadrive/' "$dir/.gitignore" 2>/dev/null || fail "$dir/.gitignore does not list .gigadrive/"
             lockfiles=0
-            for lockfile in pnpm-lock.yaml composer.lock Gemfile.lock uv.lock requirements.txt; do
+            for lockfile in pnpm-lock.yaml composer.lock Gemfile.lock uv.lock requirements.txt gradle.lockfile; do
               [[ -f $dir/$lockfile ]] && lockfiles=$((lockfiles + 1))
             done
             ((lockfiles > 0)) || fail "$dir has no lockfile"
@@ -62,9 +62,21 @@ jobs:
           - dir: csv-import
             env: .env
             start: pnpm start
+          - dir: discord-bot
+            env: .env
+            start: pnpm start
+          - dir: emdash-blog
+            env: .env
+            start: pnpm start
           - dir: file-drop
             env: .env
             start: node --env-file-if-exists=.env build
+          - dir: hexhold
+            env: .env
+            start: pnpm start
+          - dir: jigsaw-party
+            env: .env
+            start: pnpm start
           - dir: link-shortener
             env: .env.local
             start: pnpm start
@@ -76,6 +88,12 @@ jobs:
             start: pnpm start
           - dir: research-agent
             env: .env.local
+            start: pnpm start
+          - dir: shop
+            env: .env.local
+            start: pnpm start
+          - dir: slack-bot
+            env: .env
             start: pnpm start
           - dir: uptime-monitor
             env: .env
@@ -213,10 +231,37 @@ jobs:
           docker run --rm -p 8080:8080 --env-file .env page-archiver >app.log 2>&1 &
           ../.github/scripts/smoke.sh http://127.0.0.1:8080/ app.log
 
+  spring-boot-tasks:
+    name: ${{ matrix.dir }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      matrix:
+        include:
+          - dir: spring-boot-tasks
+    defaults:
+      run:
+        working-directory: spring-boot-tasks
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '25'
+      - uses: gradle/actions/setup-gradle@v6
+      - name: Build and test with the locked dependencies
+        run: ./gradlew build
+      - run: docker build -t spring-boot-tasks .
+      - run: ../.github/scripts/ci-env.sh . .env
+      - name: Start and load the first page
+        run: |
+          docker run --rm -p 8080:8080 --env-file .env spring-boot-tasks >app.log 2>&1 &
+          ../.github/scripts/smoke.sh http://127.0.0.1:8080/ app.log
+
   ci-ok:
     name: CI ok
     if: always()
-    needs: [contract, node, docs-site, rails-journal, laravel-files, page-archiver]
+    needs: [contract, node, docs-site, rails-journal, laravel-files, page-archiver, spring-boot-tasks]
     runs-on: ubuntu-latest
     steps:
       - name: Every job passed

@@ -1,0 +1,34 @@
+version: 4
+
+services:
+  # Reminders, standup updates, the standup channel and a short job log. Migrated by `pnpm build`.
+  databases:
+    main: ~
+
+  # Every job goes through this queue: the Slack endpoints enqueue and answer
+  # within Slack's three seconds, and the platform pushes each job to the consumer.
+  queues:
+    slack:
+      consumer: /queues/slack
+      # A job calls Slack and maybe the AI Gateway, each with a timeout of 10 to 30
+      # seconds. A delivery must answer within this minus one second, and the
+      # Function stops at 30 seconds.
+      visibilityTimeout: 29s
+      maxAttempts: 5
+      # Slack resends an event it got no answer to; a repeat within an hour is dropped.
+      deduplicationWindow: 1h
+      schedules:
+        # The cron is read in this time zone. Keep TEAM_TIMEZONE in step with it.
+        standup-nudge:
+          cron: '30 9 * * MON-FRI'
+          timezone: Europe/Berlin
+          body: { kind: standup.nudge }
+        standup-digest:
+          cron: '0 11 * * MON-FRI'
+          timezone: Europe/Berlin
+          body: { kind: standup.digest }
+        # Deletes old reminders, standup updates and job log entries.
+        nightly-prune:
+          cron: '15 3 * * *'
+          timezone: Europe/Berlin
+          body: { kind: prune }

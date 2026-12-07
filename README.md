@@ -36,6 +36,13 @@ to Production. Each template's README lists the environment variables and keys i
 | [Laravel files](laravel-files) | Laravel | Browser uploads to File Storage, signed share links, a nightly queue schedule |
 | [Rails journal](rails-journal) | Ruby on Rails | SQLite through Active Record, Active Storage on File Storage |
 | [Docs site](docs-site) | Jekyll | A static site on the CDN with no Serverless Function |
+| [Discord bot](discord-bot) | Hono | Signed interactions, delayed queue messages for reminders, the AI Gateway, SQLite |
+| [Slack bot](slack-bot) | Hono | Signed requests acknowledged in time, queue schedules and delays, the AI Gateway |
+| [Shop](shop) | Next.js | Products and orders in SQLite, photos in a bucket, a delayed queue message that releases unpaid stock |
+| [EmDash blog](emdash-blog) | Astro | A CMS on the platform database, media in a private bucket |
+| [Jigsaw party](jigsaw-party) | Express | Real-time play over WebSockets on a sticky URL, uploads to a bucket |
+| [Hexhold](hexhold) | Express | A turn-based strategy game, turn deadlines as delayed queue messages |
+| [Spring Boot tasks](spring-boot-tasks) | Dockerfile (Java) | A Spring Boot container, SQLite over HTTP from Java |
 
 ## License
 

@@ -1,0 +1,10 @@
+.gigadrive/
+.env
+.env.*
+!.env.example
+.gradle/
+build/
+*.db
+*.db-*
+.DS_Store
+.idea/

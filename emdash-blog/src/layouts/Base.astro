@@ -1,0 +1,81 @@
+---
+import { getSiteSettings } from 'emdash';
+import { createPublicPageContext } from 'emdash/page';
+import { EmDashBodyEnd, EmDashBodyStart, EmDashHead } from 'emdash/ui';
+
+import { TEMPLATE_URL } from '../lib';
+import '../styles/site.css';
+
+interface Props {
+  title?: string;
+  description?: string | null;
+  image?: string | null;
+  canonical?: string | null;
+  robots?: string | null;
+  type?: 'website' | 'article';
+  publishedTime?: string | null;
+  modifiedTime?: string | null;
+  content?: { collection: string; id: string; slug?: string | null };
+}
+
+const { title, description, image, canonical, robots, type = 'website', publishedTime, modifiedTime, content } =
+  Astro.props;
+
+const settings = await getSiteSettings();
+const siteTitle = settings.title?.trim() || 'Blog';
+const tagline = settings.tagline?.trim() || '';
+const fullTitle = title ? `${title} · ${siteTitle}` : siteTitle;
+
+const page = createPublicPageContext({
+  Astro,
+  kind: content ? 'content' : 'custom',
+  pageType: type,
+  title: fullTitle,
+  pageTitle: title ?? siteTitle,
+  description: description ?? tagline,
+  canonical,
+  image,
+  content,
+  seo: { ogImage: image, robots },
+  articleMeta: { publishedTime, modifiedTime },
+  siteName: siteTitle,
+});
+
+const path = Astro.url.pathname.replace(/\/$/, '') || '/';
+const current = (href: string) => (path === href || (href !== '/' && path.startsWith(`${href}/`)) ? 'page' : undefined);
+---
+
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>{fullTitle}</title>
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="alternate" type="application/rss+xml" title={siteTitle} href="/rss.xml" />
+    <EmDashHead page={page} />
+  </head>
+  <body>
+    <EmDashBodyStart page={page} />
+    <header class="site-header">
+      <div class="wrap site-header__inner">
+        <a href="/" class="site-title">{siteTitle}</a>
+        <nav aria-label="Main">
+          <a href="/" aria-current={current('/')}>Posts</a>
+          <a href="/about" aria-current={current('/about')}>About</a>
+          <a href="/search" aria-current={current('/search')}>Search</a>
+          <a href="/rss.xml">RSS</a>
+        </nav>
+      </div>
+    </header>
+    <main class="wrap">
+      <slot />
+    </main>
+    <footer class="site-footer">
+      <div class="wrap">
+        <a href={TEMPLATE_URL}>A Gigadrive Network template</a>
+      </div>
+    </footer>
+    <EmDashBodyEnd page={page} />
+  </body>
+</html>

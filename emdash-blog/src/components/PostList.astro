@@ -1,0 +1,29 @@
+---
+import { getTermsForEntries, type ContentEntry, type InferCollectionData } from 'emdash';
+
+import PostRow from './PostRow.astro';
+
+interface Props {
+  posts: ContentEntry<InferCollectionData<'posts'>>[];
+  leadFirst?: boolean;
+}
+
+const { posts, leadFirst = false } = Astro.props;
+const topics = await getTermsForEntries(
+  'posts',
+  posts.map((post) => post.data.id),
+  'topic'
+);
+---
+
+<div class="post-list">
+  {
+    posts.map((post, index) => (
+      <PostRow
+        post={post}
+        lead={leadFirst && index === 0}
+        topics={(topics.get(post.data.id) ?? []).map((t) => ({ slug: t.slug, label: t.label }))}
+      />
+    ))
+  }
+</div>

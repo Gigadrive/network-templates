@@ -1,0 +1,13 @@
+---
+import Base from '../layouts/Base.astro';
+
+Astro.response.status = 404;
+---
+
+<Base title="Not found" robots="noindex">
+  <section class="empty">
+    <h1>This page does not exist</h1>
+    <p>It may have been unpublished or moved.</p>
+    <a class="button" href="/">Back to all posts</a>
+  </section>
+</Base>

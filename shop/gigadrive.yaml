@@ -1,0 +1,21 @@
+version: 4
+
+services:
+  # Products and orders. Each environment has its own, migrated by `pnpm build`.
+  databases:
+    main: ~
+
+  storage:
+    buckets:
+      # Product photos. Public, so the storefront links to each photo's stable CDN URL.
+      photos:
+        visibility: public
+
+  queues:
+    # Checkout sends one delayed message per unpaid order. When it arrives, an order that is still
+    # unpaid is cancelled and its items go back into stock.
+    orders:
+      consumer: /api/queues/orders
+      # Releasing an order is one short transaction.
+      visibilityTimeout: 20s
+      maxAttempts: 10

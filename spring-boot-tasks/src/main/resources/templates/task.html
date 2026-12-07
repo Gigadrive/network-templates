@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="en">
+<head th:replace="~{fragments :: head(${task.title()})}"></head>
+<body>
+<div class="page narrow">
+  <header th:replace="~{fragments :: header}"></header>
+
+  <main th:with="v=${input}">
+    <a class="back" href="/">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg>
+      Board
+    </a>
+    <h1 th:text="${task.title()}">Task</h1>
+    <p class="muted">
+      Added <span th:text="${#temporals.format(task.createdAt(), 'd MMM yyyy')}"></span>,
+      last changed <span th:text="${#temporals.format(task.updatedAt(), 'd MMM yyyy, HH:mm')}"></span> UTC
+    </p>
+
+    <p class="error" th:if="${error}" th:text="${error}" role="alert"></p>
+
+    <form class="edit" th:action="@{/tasks/{id}(id=${task.id()})}" method="post">
+      <label>
+        <span>Task</span>
+        <input name="title" th:value="${v != null ? v.title() : task.title()}" maxlength="200" required>
+      </label>
+      <label>
+        <span>Notes</span>
+        <textarea name="notes" rows="6" maxlength="5000"
+                  th:text="${v != null ? v.notes() : task.notes()}"></textarea>
+      </label>
+      <div class="row">
+        <label>
+          <span>Who</span>
+          <input name="assignee" th:value="${v != null ? v.assignee() : task.assignee()}" maxlength="80" placeholder="Anyone">
+        </label>
+        <label>
+          <span>Due</span>
+          <input name="due" type="date" th:value="${v != null ? v.due() : task.due()}">
+        </label>
+      </div>
+      <div class="row">
+        <label>
+          <span>Status</span>
+          <select name="status">
+            <option th:each="s : ${statuses}" th:value="${s}" th:text="${s.label()}"
+                    th:selected="${s == task.status()}">To do</option>
+          </select>
+        </label>
+        <label>
+          <span>Priority</span>
+          <select name="priority">
+            <option th:each="p : ${priorities}" th:value="${p}" th:text="${p.label()}"
+                    th:selected="${p == task.priority()}">Normal</option>
+          </select>
+        </label>
+      </div>
+      <div class="actions">
+        <button type="submit">Save</button>
+        <a class="ghost button" href="/">Cancel</a>
+      </div>
+    </form>
+
+    <form class="delete" th:action="@{/tasks/{id}/delete(id=${task.id()})}" method="post"
+          onsubmit="return confirm('Delete this task?')">
+      <button class="danger" type="submit">Delete task</button>
+    </form>
+  </main>
+
+  <footer th:replace="~{fragments :: footer}"></footer>
+</div>
+</body>
+</html>

@@ -1,0 +1,24 @@
+version: 4
+
+services:
+  # Reminders, polls with their votes, and today's /ask count per person. Migrated by `pnpm build`.
+  databases:
+    main: ~
+
+  queues:
+    # One message per reminder, sent with a delay up to a year ahead. A delayed
+    # message's retention starts when it comes due, so none expires while it waits.
+    reminders:
+      consumer: /queues/reminders
+      # Posting a reminder is one call to Discord, or three when it falls back to a direct
+      # message, each with a 7-second timeout.
+      visibilityTimeout: 25s
+
+    # One message per /ask question, delivered at once. Discord accepts the answer
+    # for 15 minutes, so a few quick retries are all that is worth trying.
+    answers:
+      consumer: /queues/answers
+      maxAttempts: 3 # keep MAX_ATTEMPTS in src/ask.ts in step
+      retryBackoff: { min: 5s, max: 30s }
+      # The model call and the edit must finish inside the Function's 30 seconds.
+      visibilityTimeout: 29s

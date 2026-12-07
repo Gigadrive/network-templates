@@ -1,0 +1,22 @@
+version: 4
+
+services:
+  # Rooms and the saved state of every puzzle. Migrated by `pnpm build`.
+  databases:
+    main: ~
+  storage:
+    buckets:
+      # Uploaded photos. Private: players get each one through a signed URL the app mints.
+      pictures: ~
+
+functions:
+  # A functions entry replaces the Express preset's, so the entrypoint and runtime are
+  # restated in full next to the raised memory and duration. The preset's /* route stays.
+  dist/server.js:
+    runtime: node-22
+    # One copy holds 250 WebSockets per 256 MB; a room is capped at 16 players.
+    memory: 512
+    # A WebSocket lives as long as max_duration allows, capped at 4 hours by the platform.
+    max_duration: 14400
+    # The stylesheet and the browser scripts, which express.static reads from disk.
+    includeFiles: public/**

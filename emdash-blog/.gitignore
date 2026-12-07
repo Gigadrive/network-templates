@@ -1,0 +1,9 @@
+.gigadrive/
+node_modules/
+dist/
+.astro/
+.emdash/
+data/
+.env
+.env.*
+!.env.example

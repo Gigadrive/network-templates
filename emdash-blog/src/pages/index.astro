@@ -1,0 +1,52 @@
+---
+import { getEmDashCollection, getSiteSettings } from 'emdash';
+
+import PostList from '../components/PostList.astro';
+import Base from '../layouts/Base.astro';
+
+const cursor = Astro.url.searchParams.get('cursor') || undefined;
+const { entries: posts, nextCursor, error } = await getEmDashCollection('posts', {
+  orderBy: { published_at: 'desc' },
+  limit: 12,
+  cursor,
+});
+if (error) throw error;
+
+const settings = await getSiteSettings();
+const signedIn = Boolean(Astro.locals.user);
+---
+
+<Base>
+  {
+    !cursor && settings.tagline && (
+      <section class="intro">
+        <p>{settings.tagline}</p>
+      </section>
+    )
+  }
+
+  {
+    posts.length > 0 ? (
+      <PostList posts={posts} leadFirst={!cursor} />
+    ) : (
+      <section class="empty">
+        <h1>No posts yet</h1>
+        <p>
+          Posts you publish in the admin appear here, newest first.
+          {signedIn ? ' ' : ' Sign in to write the first one.'}
+        </p>
+        <a class="button" href="/_emdash/admin/content/posts/new">
+          Write a post
+        </a>
+      </section>
+    )
+  }
+
+  {
+    nextCursor && (
+      <nav class="pager" aria-label="More posts">
+        <a href={`/?cursor=${encodeURIComponent(nextCursor)}`}>Older posts</a>
+      </nav>
+    )
+  }
+</Base>
