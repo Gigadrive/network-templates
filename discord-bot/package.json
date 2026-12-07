@@ -16,6 +16,9 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
+    "@discordjs/builders": "^1.15.0",
+    "@discordjs/core": "^2.7.0",
+    "@discordjs/rest": "^2.6.3",
     "@gigadrive/sdk": "^0.19.1",
     "@hono/node-server": "^2.1.11",
     "@libsql/client": "^0.18.0",

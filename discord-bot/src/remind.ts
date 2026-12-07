@@ -8,6 +8,16 @@
 import { randomUUID } from 'node:crypto';
 import { NonRetryableError, RetryLaterError } from '@gigadrive/sdk';
 import {
+  ActionRowBuilder,
+  bold,
+  ButtonBuilder,
+  StringSelectMenuBuilder,
+  subtext,
+  time,
+  TimestampStyles,
+  userMention,
+} from '@discordjs/builders';
+import {
   type APIChatInputApplicationCommandInteraction,
   type APIInteractionResponse,
   type APIInteractionResponseCallbackData,
@@ -27,7 +37,7 @@ import {
   settleReminder,
   upcomingReminders,
 } from './db.js';
-import { callDiscord, DiscordApiError, invoker, timestamp, truncate } from './discord.js';
+import { DiscordAPIError, describeDiscordError, discordApi, HTTPError, invoker, RateLimitError, truncate } from './discord.js';
 import { channelId, privateReply, stringOption } from './options.js';
 import { cancelScheduledReminder, type ReminderJob, scheduleReminder } from './queues.js';
 
@@ -79,41 +89,37 @@ export async function remind(interaction: APIChatInputApplicationCommandInteract
   const queueMessageId = await scheduleReminder({ reminderId: reminder.id }, reminder.dueAt, deliverReminder);
   await setReminderQueueMessage(reminder.id, queueMessageId);
 
-  return privateReply(`I'll remind you ${timestamp(reminder.dueAt, 'R')}, on ${timestamp(reminder.dueAt, 'F')}:\n> ${text}`, {
-    components: [
-      {
-        type: ComponentType.ActionRow,
-        components: [{ type: ComponentType.Button, style: ButtonStyle.Secondary, label: 'Cancel reminder', custom_id: `${CANCEL_BUTTON}${reminder.id}` }],
-      },
-    ],
-  });
+  const cancelButton = new ButtonBuilder().setStyle(ButtonStyle.Secondary).setLabel('Cancel reminder').setCustomId(`${CANCEL_BUTTON}${reminder.id}`);
+  return privateReply(
+    `I'll remind you ${time(reminder.dueAt, TimestampStyles.RelativeTime)}, on ${time(reminder.dueAt, TimestampStyles.LongDateTime)}:\n> ${text}`,
+    { components: [new ActionRowBuilder<ButtonBuilder>().addComponents(cancelButton).toJSON()] }
+  );
 }
 
 /** The private list behind /reminders, with a menu that cancels one. */
 async function reminderList(userId: string, notice?: string): Promise<APIInteractionResponseCallbackData> {
   const upcoming = await upcomingReminders(userId, 25);
-  const lines = upcoming.map((r) => `${timestamp(r.dueAt, 'R')} · ${truncate(r.text, 120)}`);
+  const lines = upcoming.map((r) => `${time(r.dueAt, TimestampStyles.RelativeTime)} · ${truncate(r.text, 120)}`);
   const body = upcoming.length ? `**Your upcoming reminders**\n${lines.join('\n')}` : 'You have no upcoming reminders. Set one with `/remind`.';
   return {
     content: notice ? `${notice}\n\n${body}` : body,
     allowed_mentions: { parse: [] },
     components: upcoming.length
       ? [
-          {
-            type: ComponentType.ActionRow,
-            components: [
-              {
-                type: ComponentType.StringSelect,
-                custom_id: CANCEL_SELECT,
-                placeholder: 'Cancel a reminder…',
-                options: upcoming.map((r) => ({
-                  label: truncate(r.text, 100),
-                  value: r.id,
-                  description: `Due ${r.dueAt.toUTCString().slice(5, 22)} UTC`,
-                })),
-              },
-            ],
-          },
+          new ActionRowBuilder<StringSelectMenuBuilder>()
+            .addComponents(
+              new StringSelectMenuBuilder()
+                .setCustomId(CANCEL_SELECT)
+                .setPlaceholder('Cancel a reminder…')
+                .addOptions(
+                  upcoming.map((r) => ({
+                    label: truncate(r.text, 100),
+                    value: r.id,
+                    description: `Due ${r.dueAt.toUTCString().slice(5, 22)} UTC`,
+                  }))
+                )
+            )
+            .toJSON(),
         ]
       : [],
   };
@@ -174,34 +180,32 @@ export async function deliverReminder({ reminderId }: ReminderJob) {
   if (!(await settleReminder(reminder.id, 'sent'))) return;
 
   const message = {
-    content: `**Reminder** for <@${reminder.userId}>: ${reminder.text}\n-# Set ${timestamp(reminder.createdAt, 'R')}`,
+    content: `${bold('Reminder')} for ${userMention(reminder.userId)}: ${reminder.text}\n${subtext(`Set ${time(reminder.createdAt, TimestampStyles.RelativeTime)}`)}`,
     allowed_mentions: { users: [reminder.userId] },
   };
+  const api = discordApi(config.botToken);
 
   try {
     try {
-      await callDiscord(`/channels/${reminder.channelId}/messages`, { method: 'POST', body: message, botToken: config.botToken });
+      await api.channels.createMessage(reminder.channelId, message);
     } catch (error) {
       // The bot was removed from the channel or lost access to it: send the reminder privately instead.
-      if (!(error instanceof DiscordApiError) || (error.status !== 403 && error.status !== 404)) throw error;
-      const dm = await callDiscord<{ id: string }>('/users/@me/channels', {
-        method: 'POST',
-        body: { recipient_id: reminder.userId },
-        botToken: config.botToken,
-      });
-      await callDiscord(`/channels/${dm.id}/messages`, { method: 'POST', body: message, botToken: config.botToken });
+      if (!(error instanceof DiscordAPIError) || (error.status !== 403 && error.status !== 404)) throw error;
+      const dm = await api.users.createDM(reminder.userId);
+      await api.channels.createMessage(dm.id, message);
     }
   } catch (error) {
-    if (error instanceof DiscordApiError && error.status === 429) {
+    if (error instanceof RateLimitError) {
       await setReminderStatus(reminder.id, 'pending');
-      throw new RetryLaterError(Math.ceil(error.retryAfterSeconds ?? 5));
+      throw new RetryLaterError(Math.max(1, Math.ceil(error.retryAfter / 1000)));
     }
-    if (error instanceof DiscordApiError && error.status >= 400 && error.status < 500) {
+    if (error instanceof DiscordAPIError && error.status >= 400 && error.status < 500) {
       // A refused token, or a user the bot cannot message: retrying will not change Discord's answer.
       await setReminderStatus(reminder.id, 'failed');
-      throw new NonRetryableError(error.message);
+      throw new NonRetryableError(describeDiscordError(error));
     }
     await setReminderStatus(reminder.id, 'pending');
-    throw error; // a 5xx or a network error: the queue retries with backoff
+    // A 5xx or a network error: the queue retries with backoff.
+    throw error instanceof HTTPError || error instanceof DiscordAPIError ? new Error(describeDiscordError(error)) : error;
   }
 }

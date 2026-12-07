@@ -6,7 +6,7 @@
 
 import { commands } from './commands.js';
 import { config } from './config.js';
-import { callDiscord } from './discord.js';
+import { discordApi } from './discord.js';
 
 const guildFlag = process.argv.indexOf('--guild');
 const guildId = guildFlag === -1 ? null : process.argv[guildFlag + 1];
@@ -20,10 +20,9 @@ if (guildFlag !== -1 && !guildId) {
   process.exit(1);
 }
 
-const path = guildId
-  ? `/applications/${config.applicationId}/guilds/${guildId}/commands`
-  : `/applications/${config.applicationId}/commands`;
-
-// PUT replaces the whole list, so a command removed from commands.ts disappears from Discord too.
-const registered = await callDiscord<{ name: string }[]>(path, { method: 'PUT', body: commands, botToken: config.botToken });
+// Both calls replace the whole list, so a command removed from commands.ts disappears from Discord too.
+const api = discordApi(config.botToken);
+const registered = guildId
+  ? await api.applicationCommands.bulkOverwriteGuildCommands(config.applicationId, guildId, commands)
+  : await api.applicationCommands.bulkOverwriteGlobalCommands(config.applicationId, commands);
 console.log(`Registered ${registered.map((c) => `/${c.name}`).join(', ')}${guildId ? ` in server ${guildId}` : ''}.`);

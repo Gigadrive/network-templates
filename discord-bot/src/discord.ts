@@ -1,11 +1,11 @@
 // The two ways the bot talks to Discord: checking the signature on what Discord
-// sends, and calling Discord's REST API for anything said after the first answer.
+// sends, and calling Discord's REST API through discord.js for anything said after
+// the first answer.
 
 import { createPublicKey, verify, type KeyObject } from 'node:crypto';
+import { API, type EditInteractionResponseOptions } from '@discordjs/core/http-only';
+import { DiscordAPIError, HTTPError, RateLimitError, REST } from '@discordjs/rest';
 import type { APIInteraction, APIUser } from 'discord-api-types/v10';
-
-const API_BASE = 'https://discord.com/api/v10';
-const USER_AGENT = 'DiscordBot (https://gigadrive.de/network/templates/discord-bot, 1.0.0)';
 
 /** Discord signs `<timestamp><body>` with Ed25519; a request older than this is refused as a replay. */
 const MAX_SIGNATURE_AGE_SECONDS = 5 * 60;
@@ -40,64 +40,44 @@ export function invoker(interaction: APIInteraction): APIUser {
   return user;
 }
 
-/** A refusal from Discord's API, with the wait Discord asks for when it is a rate limit. */
-export class DiscordApiError extends Error {
-  constructor(
-    readonly status: number,
-    readonly path: string,
-    readonly detail: string,
-    readonly retryAfterSeconds: number | null
-  ) {
-    super(`Discord answered ${status} to ${path}: ${detail}`);
-  }
-}
+let botApi: API | undefined;
+let webhookApi: API | undefined;
 
-interface CallOptions {
-  method: 'GET' | 'POST' | 'PATCH' | 'PUT' | 'DELETE';
-  body?: unknown;
-  /** A bot token for bot routes. Interaction webhooks are authorized by the token in their path instead. */
-  botToken?: string;
-}
-
-export async function callDiscord<T = unknown>(path: string, { method, body, botToken }: CallOptions): Promise<T> {
-  const response = await fetch(`${API_BASE}${path}`, {
-    method,
-    headers: {
-      'User-Agent': USER_AGENT,
-      ...(body === undefined ? {} : { 'Content-Type': 'application/json' }),
-      ...(botToken ? { Authorization: `Bot ${botToken}` } : {}),
-    },
-    body: body === undefined ? undefined : JSON.stringify(body),
-    // Three calls at most per reminder must fit in the queue's 25-second visibility timeout.
-    signal: AbortSignal.timeout(7_000),
+function client(token?: string): API {
+  const rest = new REST({
+    version: '10',
+    userAgentAppendix: 'gigadrive.de/network/templates/discord-bot',
+    // A queue consumer must answer inside the queue's 25-second visibility timeout, so a rate
+    // limit is not waited out here: it is thrown, and the consumer asks the queue to retry later.
+    rejectOnRateLimit: () => true,
+    timeout: 7_000,
+    retries: 1,
   });
-  if (response.ok) {
-    return (response.status === 204 ? undefined : await response.json()) as T;
-  }
-  const text = await response.text();
-  let retryAfter: number | null = null;
-  if (response.status === 429) {
-    const fromBody = (() => {
-      try {
-        return Number((JSON.parse(text) as { retry_after?: number }).retry_after);
-      } catch {
-        return NaN;
-      }
-    })();
-    retryAfter = Number.isFinite(fromBody) ? fromBody : Number(response.headers.get('retry-after') ?? 5);
-  }
-  // Interaction tokens sit in webhook paths; keep them out of logs and dead letters.
-  const safePath = path.replace(/^(\/webhooks\/\d+\/)[^/]+/, '$1<token>');
-  throw new DiscordApiError(response.status, `${method} ${safePath}`, text.slice(0, 300), retryAfter);
+  return new API(token ? rest.setToken(token) : rest);
 }
 
-/** Replaces the bot's first answer to an interaction. The token in the path stays valid for 15 minutes. */
-export function editOriginalResponse(applicationId: string, interactionToken: string, message: unknown) {
-  return callDiscord(`/webhooks/${applicationId}/${interactionToken}/messages/@original`, { method: 'PATCH', body: message });
+/**
+ * Discord's REST API through discord.js (`@discordjs/core`): typed routes, Discord's own
+ * rate-limit buckets, and errors that carry Discord's status and code.
+ */
+export function discordApi(botToken: string): API {
+  botApi ??= client(botToken);
+  return botApi;
 }
 
-/** Discord renders `<t:unix:style>` in each reader's own time zone and language. */
-export const timestamp = (date: Date, style: 'R' | 'f' | 'F' | 't' = 'f') => `<t:${Math.floor(date.getTime() / 1000)}:${style}>`;
+/** Replaces the bot's first answer to an interaction. The interaction's token authorizes it for 15 minutes; no bot token is needed. */
+export function editOriginalResponse(applicationId: string, interactionToken: string, message: EditInteractionResponseOptions) {
+  webhookApi ??= client();
+  return webhookApi.interactions.editReply(applicationId, interactionToken, message);
+}
+
+/** A failure from Discord, without the request URL: interaction tokens sit in webhook paths and must stay out of logs and dead letters. */
+export function describeDiscordError(error: DiscordAPIError | HTTPError | RateLimitError): string {
+  if (error instanceof RateLimitError) return `Discord rate-limited ${error.method} ${error.route}`;
+  return `Discord answered ${error.status} to ${error.method}: ${error.message}`;
+}
+
+export { DiscordAPIError, HTTPError, RateLimitError };
 
 export function truncate(text: string, max: number): string {
   return text.length <= max ? text : `${text.slice(0, max - 1)}…`;

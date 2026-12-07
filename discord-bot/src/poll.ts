@@ -3,14 +3,12 @@
 // three seconds, with no queue needed.
 
 import { randomUUID } from 'node:crypto';
+import { ActionRowBuilder, bold, ButtonBuilder, heading, HeadingLevel, subtext, userMention } from '@discordjs/builders';
 import {
-  type APIActionRowComponent,
-  type APIButtonComponent,
   type APIChatInputApplicationCommandInteraction,
   type APIInteractionResponse,
   type APIMessageComponentInteraction,
   ButtonStyle,
-  ComponentType,
   InteractionResponseType,
   PermissionFlagsBits,
 } from 'discord-api-types/v10';
@@ -29,32 +27,25 @@ function render(poll: Poll, { counts, total }: Tally) {
     const votes = counts[i] ?? 0;
     const share = total ? votes / total : 0;
     const filled = Math.round(share * BAR_WIDTH);
-    const label = closed && votes === best && votes > 0 ? `**${option}**` : option;
+    const label = closed && votes === best && votes > 0 ? bold(option) : option;
     return `${label}\n\`${'█'.repeat(filled)}${'░'.repeat(BAR_WIDTH - filled)}\` ${votes} · ${Math.round(share * 100)}%`;
   });
   const votesText = `${total} ${total === 1 ? 'vote' : 'votes'}`;
-  const footer = closed ? `-# Final results · ${votesText} · asked by <@${poll.authorId}>` : `-# ${votesText} · asked by <@${poll.authorId}> · press an answer again to take your vote back`;
+  const asker = userMention(poll.authorId);
+  const footer = subtext(
+    closed ? `Final results · ${votesText} · asked by ${asker}` : `${votesText} · asked by ${asker} · press an answer again to take your vote back`
+  );
 
-  const components: APIActionRowComponent<APIButtonComponent>[] = closed
-    ? []
-    : [
-        {
-          type: ComponentType.ActionRow,
-          components: poll.options.map((option, i) => ({
-            type: ComponentType.Button,
-            style: ButtonStyle.Primary,
-            label: option,
-            custom_id: `${VOTE}${poll.id}:${i}`,
-          })),
-        },
-        {
-          type: ComponentType.ActionRow,
-          components: [{ type: ComponentType.Button, style: ButtonStyle.Secondary, label: 'End poll', custom_id: `${END}${poll.id}` }],
-        },
-      ];
+  const answers = new ActionRowBuilder<ButtonBuilder>().addComponents(
+    poll.options.map((option, i) => new ButtonBuilder().setStyle(ButtonStyle.Primary).setLabel(option).setCustomId(`${VOTE}${poll.id}:${i}`))
+  );
+  const end = new ActionRowBuilder<ButtonBuilder>().addComponents(
+    new ButtonBuilder().setStyle(ButtonStyle.Secondary).setLabel('End poll').setCustomId(`${END}${poll.id}`)
+  );
+  const components = closed ? [] : [answers.toJSON(), end.toJSON()];
 
   return {
-    content: `## ${poll.question}\n${lines.join('\n')}\n${footer}`,
+    content: `${heading(poll.question, HeadingLevel.Two)}\n${lines.join('\n')}\n${footer}`,
     components,
     // The footer names the asker without pinging them on every vote.
     allowed_mentions: { parse: [] },

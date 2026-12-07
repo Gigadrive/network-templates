@@ -3,11 +3,11 @@
 // answers queue's consumer asks the AI Gateway and replaces the "thinking"
 // message with the answer through the interaction's webhook.
 
-import { ApiError, GigadriveClient, NonRetryableError } from '@gigadrive/sdk';
+import { ApiError, GigadriveClient, NonRetryableError, RetryLaterError } from '@gigadrive/sdk';
 import { type APIChatInputApplicationCommandInteraction, type APIInteractionResponse, InteractionResponseType } from 'discord-api-types/v10';
 import { ASK_DAILY_LIMIT, ASK_MAX_TOKENS, config, MESSAGE_MAX_CHARS } from './config.js';
 import { takeAskAllowance } from './db.js';
-import { DiscordApiError, editOriginalResponse, invoker, truncate } from './discord.js';
+import { DiscordAPIError, describeDiscordError, editOriginalResponse, HTTPError, invoker, RateLimitError, truncate } from './discord.js';
 import { privateReply, stringOption } from './options.js';
 import { type AnswerJob, queueAnswer } from './queues.js';
 
@@ -100,10 +100,12 @@ export async function answer(job: AnswerJob, meta: { attempt: number } = { attem
   try {
     await editOriginalResponse(job.applicationId, job.interactionToken, reply(job.question, text));
   } catch (error) {
+    if (error instanceof RateLimitError) throw new RetryLaterError(Math.max(1, Math.ceil(error.retryAfter / 1000)));
     // A refused edit (an expired token, a deleted message) stays refused, so do not retry it.
-    if (error instanceof DiscordApiError && error.status >= 400 && error.status < 500 && error.status !== 429) {
-      throw new NonRetryableError(error.message);
+    if (error instanceof DiscordAPIError && error.status >= 400 && error.status < 500) {
+      throw new NonRetryableError(describeDiscordError(error));
     }
-    throw error;
+    // The error's URL holds the interaction token, so only its description travels on.
+    throw error instanceof HTTPError || error instanceof DiscordAPIError ? new Error(describeDiscordError(error)) : error;
   }
 }

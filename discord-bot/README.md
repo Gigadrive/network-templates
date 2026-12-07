@@ -8,6 +8,7 @@ A Discord bot with reminders, button polls and AI answers, run as one Serverless
 
 - [Serverless Functions](https://docs.gigadrive.de/network/functions) with [Hono](https://docs.gigadrive.de/network/frameworks/hono): the bot needs no always-on process. Discord sends every slash command and button press to `/interactions` as a signed request, and the Function answers it within Discord's three seconds.
 - [Queues](https://docs.gigadrive.de/network/queues) with [push consumers](https://docs.gigadrive.de/network/queues/push-consumers): each reminder is one message [delayed](https://docs.gigadrive.de/network/queues/sending-messages#delay-or-schedule-a-message) up to a year ahead and cancelled when you cancel the reminder, and each `/ask` question is queued so the answer can take longer than three seconds.
+- [discord.js](https://discord.js.org) for everything said to Discord: its HTTP packages build the commands and buttons (`@discordjs/builders`) and call Discord's API with its rate limits handled (`@discordjs/core`, `@discordjs/rest`). The `discord.js` package itself keeps a gateway connection open, which a Serverless Function does not, so the bot uses these instead.
 - [Databases](https://docs.gigadrive.de/network/databases): reminders, polls and every vote in SQLite, migrated in the build.
 - [AI Gateway](https://docs.gigadrive.de/network/ai-gateway): `/ask` answers through it, billed to your application.
 - The [Function's own credential](https://docs.gigadrive.de/network/oidc-federation/scopes) sends and cancels queue messages, with no API key.
@@ -106,8 +107,8 @@ src/
   poll.ts          /poll and its buttons
   ask.ts           /ask and the answers consumer
   queues.ts        the two queues, and what replaces them locally
-  discord.ts       the signature check and calls to Discord's API
-  commands.ts      the command definitions that `pnpm register` sends
+  discord.ts       the signature check, and Discord's API through discord.js
+  commands.ts      the commands as discord.js builders, which `pnpm register` sends
   register.ts      `pnpm register`
   setup-page.ts    GET /: the endpoint address, what is still missing, the install link
   db.ts, migrate.ts  reminders, polls, votes and /ask counts in SQLite, created by `pnpm build`
@@ -122,6 +123,6 @@ gigadrive.yaml     the `reminders` and `answers` queues and the `main` database
 
 Some details worth knowing:
 
-- **A reminder is posted at most once.** The consumer claims it in the database before posting, so a repeated delivery of its message posts nothing. When Discord is down or rate-limits the bot, the claim is released and the queue tries again; if the Function stopped between the claim and the post, that one reminder would be lost rather than posted twice.
+- **A reminder is posted at most once.** The consumer claims it in the database before posting, so a repeated delivery of its message posts nothing. When Discord is down or rate-limits the bot, the claim is released and the queue tries again after the wait Discord asks for; if the Function stopped between the claim and the post, that one reminder would be lost rather than posted twice.
 - **Reminders that fail stay in the queue's dead letters.** When Discord refuses the bot's token, or the bot can neither post in the channel nor message you, the reminder is dead-lettered with Discord's answer, and you can read it on the queue's page in the console.
 - **The setup page is public.** It shows the endpoint address, the install link and which variables are set, never their values.
