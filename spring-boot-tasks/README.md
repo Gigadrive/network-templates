@@ -154,5 +154,8 @@ takes no cookies, only its bearer token.
 request, so start-up time is the delay the first visitor sees. During the image build, `train.sh`
 starts the app once, signs in, uses the board and the API, and stops it; the JVM saves every class
 those requests loaded into an AOT cache (`app.aot`), which each start then reads instead of loading
-the classes again. The JVM also runs with the serial garbage collector and only the quick
-first-tier compiler, which suit the single vCPU a Function gets.
+the classes again. The JVM ignores the cache if a jar's modification time differs from the one it
+recorded, and Gigadrive Network sets every file's time to zero when it builds the Function's file
+system, so `train.sh` sets the jars to that time before the training run. The JVM also runs with the
+serial garbage collector and only the quick first-tier compiler, which suit the single vCPU a
+Function gets.
