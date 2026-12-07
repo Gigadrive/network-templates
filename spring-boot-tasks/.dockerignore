@@ -1,0 +1,8 @@
+*
+!gradlew
+!gradle/
+!settings.gradle.kts
+!build.gradle.kts
+!gradle.lockfile
+!src/main/
+!train.sh

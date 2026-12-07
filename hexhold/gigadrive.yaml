@@ -1,0 +1,34 @@
+version: 4
+
+services:
+  # Games and seats. Each game's board is one JSON column with a version. Migrated by `pnpm build`.
+  databases:
+    main: ~
+
+  queues:
+    turns:
+      # The platform POSTs every message to this route, signed, and retries it when it fails.
+      consumer: /queues/turns
+      # Ending a turn is one read and one write; a delivery must answer within this minus one second.
+      visibilityTimeout: 20s
+      maxAttempts: 5
+      schedules:
+        # Deletes lobbies nobody started within a week and games that ended 30 days ago.
+        nightly-cleanup:
+          cron: '20 3 * * *'
+          timezone: Europe/Berlin
+          body: { kind: cleanup }
+
+functions:
+  # A functions entry replaces the Express preset's, so the entrypoint and runtime are
+  # restated in full next to the raised memory and duration. The preset's /* route stays.
+  dist/server.js:
+    runtime: node-22
+    # One copy holds 250 WebSockets per 256 MB.
+    memory: 256
+    # A WebSocket lives as long as max_duration allows, capped at 4 hours by the platform.
+    max_duration: 14400
+    # The stylesheet and the browser scripts, which express.static reads from disk.
+    includeFiles:
+      - public/**
+      - dist/web/**

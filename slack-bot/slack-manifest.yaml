@@ -1,0 +1,46 @@
+# Paste this at https://api.slack.com/apps > Create New App > From a manifest.
+# The bot's home page fills in your app's address for you; otherwise replace
+# every https://your-app.gigadrive.app below with your deployment's URL.
+display_information:
+  name: Team Bot
+  description: Reminders, async standups and answers when you mention it.
+  background_color: "#3d2b56"
+features:
+  app_home:
+    # Personal reminders arrive as direct messages from the bot.
+    messages_tab_enabled: true
+    messages_tab_read_only_enabled: true
+  bot_user:
+    display_name: teambot
+    always_online: true
+  slash_commands:
+    - command: /later
+      url: https://your-app.gigadrive.app/slack/commands
+      description: Remind yourself or this channel later
+      usage_hint: in 30m check the deploy | tomorrow 9:00 send the invoice | here friday 16:00 retro | list
+      should_escape: false
+    - command: /standup
+      url: https://your-app.gigadrive.app/slack/commands
+      description: Post today's standup update
+      usage_hint: Shipped the export, next the import, no blockers | here
+      should_escape: false
+oauth_config:
+  scopes:
+    bot:
+      - app_mentions:read # @mentions reach the bot
+      - channels:history # the thread around a mention in a public channel
+      - groups:history # the same in private channels the bot was invited to
+      - chat:write # answers, reminders and the standup digest
+      - chat:write.public # post in public channels without being invited first
+      - commands # /later and /standup
+settings:
+  event_subscriptions:
+    request_url: https://your-app.gigadrive.app/slack/events
+    bot_events:
+      - app_mention
+  interactivity:
+    is_enabled: true
+    request_url: https://your-app.gigadrive.app/slack/interactions
+  org_deploy_enabled: false
+  socket_mode_enabled: false
+  token_rotation_enabled: false

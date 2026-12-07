@@ -13,7 +13,7 @@ Network as it is. This file is the contract each one follows. The product docume
   .env.example       every variable the app reads, with a comment each (when it reads any)
   gigadrive.yaml     when the app declares services or overrides its preset
   screenshot.png     1600 by 1000, the app running with realistic data
-  <lockfile>         pnpm-lock.yaml, composer.lock, Gemfile.lock, uv.lock or requirements.txt
+  <lockfile>         pnpm-lock.yaml, composer.lock, Gemfile.lock, uv.lock, requirements.txt or gradle.lockfile
   ...source
 ```
 

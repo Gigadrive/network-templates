@@ -1,0 +1,34 @@
+---
+import { decodeSlug, getEmDashCollection, getTaxonomyTerms } from 'emdash';
+
+import PostList from '../../components/PostList.astro';
+import Base from '../../layouts/Base.astro';
+
+const slug = decodeSlug(Astro.params.slug);
+const terms = await getTaxonomyTerms('topic');
+const topic = slug ? terms.find((term) => term.slug === slug) : undefined;
+if (!topic) return Astro.rewrite('/404');
+
+const cursor = Astro.url.searchParams.get('cursor') || undefined;
+const { entries: posts, nextCursor } = await getEmDashCollection('posts', {
+  where: { topic: topic.slug },
+  orderBy: { published_at: 'desc' },
+  limit: 20,
+  cursor,
+});
+---
+
+<Base title={topic.label} description={`Posts about ${topic.label.toLowerCase()}`}>
+  <header class="page-head">
+    <p class="meta">Topic</p>
+    <h1>{topic.label}</h1>
+  </header>
+  {posts.length > 0 ? <PostList posts={posts} /> : <p class="empty-line">Nothing published under this topic yet.</p>}
+  {
+    nextCursor && (
+      <nav class="pager" aria-label="More posts">
+        <a href={`?cursor=${encodeURIComponent(nextCursor)}`}>Older posts</a>
+      </nav>
+    )
+  }
+</Base>

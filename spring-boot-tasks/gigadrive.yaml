@@ -1,0 +1,17 @@
+version: 4
+
+functions:
+  # The Dockerfile is the Function: Spring Boot on Java 25, listening on 8080.
+  Dockerfile:
+    runtime: docker
+    port: 8080
+    memory: 512
+
+routes:
+  - source: /*
+    destination: Dockerfile
+
+services:
+  databases:
+    # The tasks. The app creates its table on its first query.
+    main: ~

@@ -1,0 +1,41 @@
+---
+import type { ContentEntry, InferCollectionData } from 'emdash';
+import { Image } from 'emdash/ui';
+
+import { formatDate, readingMinutes } from '../lib';
+
+interface Props {
+  post: ContentEntry<InferCollectionData<'posts'>>;
+  topics?: { slug: string; label: string }[];
+  lead?: boolean;
+}
+
+const { post, topics = [], lead = false } = Astro.props;
+const href = `/posts/${post.data.slug ?? post.id}`;
+const published = post.data.publishedAt;
+---
+
+<article class:list={['post-row', { 'post-row--lead': lead }]}>
+  {
+    post.data.featured_image && (
+      <a href={href} class="post-row__image" tabindex="-1" aria-hidden="true">
+        <Image
+          image={post.data.featured_image}
+          sizes={lead ? '(min-width: 960px) 880px, 100vw' : '(min-width: 720px) 240px, 100vw'}
+          priority={lead}
+        />
+      </a>
+    )
+  }
+  <div class="post-row__body">
+    <p class="meta">
+      {published && <time datetime={published.toISOString()}>{formatDate(published)}</time>}
+      <span>{readingMinutes(post.data.content)} min read</span>
+      {topics.map((topic) => <a href={`/topics/${topic.slug}`}>{topic.label}</a>)}
+    </p>
+    <h2 class="post-row__title">
+      <a href={href}>{post.data.title}</a>
+    </h2>
+    {post.data.excerpt && <p class="post-row__excerpt">{post.data.excerpt}</p>}
+  </div>
+</article>

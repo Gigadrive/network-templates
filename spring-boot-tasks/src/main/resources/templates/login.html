@@ -1,0 +1,28 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="en">
+<head th:replace="~{fragments :: head('Sign in · Tasks')}"></head>
+<body>
+<div class="page signin">
+  <main>
+    <h1>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="4"/><path d="m8 12 3 3 5-6"/></svg>
+      Tasks
+    </h1>
+    <p class="muted" th:if="${passwordSet}">Enter the team password to see the board.</p>
+    <p class="muted" th:unless="${passwordSet}">
+      This board is locked until it has a password. Set <code>ADMIN_PASSWORD</code> in the application's
+      variables, then deploy again.
+    </p>
+    <form th:action="@{/login}" method="post" th:if="${passwordSet}">
+      <label>
+        <span>Password</span>
+        <input name="password" type="password" autocomplete="current-password" required autofocus>
+      </label>
+      <p class="error" th:if="${error}" th:text="${error}" role="alert"></p>
+      <button type="submit">Sign in</button>
+    </form>
+  </main>
+  <footer th:replace="~{fragments :: footer}"></footer>
+</div>
+</body>
+</html>

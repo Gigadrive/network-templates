@@ -1,0 +1,74 @@
+---
+import { decodeSlug, getEmDashEntry, getSeoMeta, getSiteSettings } from 'emdash';
+import { Image, PortableText } from 'emdash/ui';
+
+import Base from '../../layouts/Base.astro';
+import { formatDate, publicOrigin, readingMinutes } from '../../lib';
+
+const slug = decodeSlug(Astro.params.slug);
+if (!slug) return Astro.rewrite('/404');
+
+const { entry: post, error } = await getEmDashEntry('posts', slug);
+if (error) throw error;
+if (!post) return Astro.rewrite('/404');
+
+const settings = await getSiteSettings();
+const origin = publicOrigin(Astro.url);
+const image = post.data.featured_image;
+const imageUrl = image?.src
+  ? new URL(image.src, origin).href
+  : image?.id
+    ? new URL(`/_emdash/api/media/file/${(image.meta?.storageKey as string | undefined) ?? image.id}`, origin).href
+    : undefined;
+
+const seo = getSeoMeta(post, {
+  siteTitle: settings.title ?? 'Blog',
+  siteUrl: origin,
+  path: Astro.url.pathname.replace(/\/$/, ''),
+  defaultOgImage: imageUrl,
+});
+
+const topics = post.data.terms?.topic ?? [];
+const published = post.data.publishedAt;
+---
+
+<Base
+  title={post.data.title}
+  description={seo.description}
+  image={seo.ogImage}
+  canonical={seo.canonical}
+  robots={seo.robots}
+  type="article"
+  publishedTime={published?.toISOString() ?? null}
+  modifiedTime={post.data.updatedAt.toISOString()}
+  content={{ collection: 'posts', id: post.data.id, slug }}
+>
+  <article class="article">
+    <header class="article__header">
+      <p class="meta">
+        {published && <time datetime={published.toISOString()}>{formatDate(published)}</time>}
+        <span>{readingMinutes(post.data.content)} min read</span>
+        {topics.map((topic) => <a href={`/topics/${topic.slug}`}>{topic.label}</a>)}
+      </p>
+      <h1 {...post.edit.title}>{post.data.title}</h1>
+      {post.data.excerpt && <p class="article__lead" {...post.edit.excerpt}>{post.data.excerpt}</p>}
+    </header>
+
+    {
+      image && (
+        <figure class="article__cover" {...post.edit.featured_image}>
+          <Image image={image} sizes="(min-width: 1040px) 1000px, 100vw" priority />
+          {image.caption && <figcaption>{image.caption}</figcaption>}
+        </figure>
+      )
+    }
+
+    <div class="prose" {...post.edit.content}>
+      <PortableText value={post.data.content} />
+    </div>
+
+    <footer class="article__footer">
+      <a href="/">All posts</a>
+    </footer>
+  </article>
+</Base>
