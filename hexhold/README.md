@@ -2,7 +2,7 @@
 
 A turn-based strategy game for 2 to 6 players in the browser: explore a hidden island, found holds, gather grain and timber, and take your rivals' capitals.
 
-![A game in round 22: Bram's blue holds in the north-east, the capital he just took from Cleo in the south, and his Spearband picked there with its reachable tiles and an attack preview](./screenshot.png)
+![A game in round 20: Ada's red holds in the north-east, and her Outrider picked inside Bram's blue land in the west, with its reachable tiles and an attack preview on his Pathfinder](./screenshot.png)
 
 ## What it shows off
 

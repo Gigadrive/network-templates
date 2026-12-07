@@ -2,7 +2,7 @@
 
 A jigsaw puzzle for a group: pick a picture or upload a photo, share the link, and everyone moves pieces on the same table at the same time.
 
-![A puzzle in progress, with two other players' cursors and names on the table](./screenshot.png)
+![A puzzle in progress, with another player's cursor and name on the table](./screenshot.png)
 
 ## What it shows off
 

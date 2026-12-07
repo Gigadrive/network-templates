@@ -87,6 +87,13 @@ class TasksApplicationTests {
                         .content("{\"title\":\"x\",\"status\":\"later\"}"))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.error").value("Status must be one of todo, doing or done."));
+        mvc.perform(post("/api/tasks").header("Authorization", auth).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"title\":"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error").value(containsString("JSON object")));
+        mvc.perform(get("/api/tasks/abc").header("Authorization", auth))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error").value("A task id is a whole number."));
 
         String body = mvc.perform(post("/api/tasks").header("Authorization", auth)
                         .contentType(MediaType.APPLICATION_JSON)

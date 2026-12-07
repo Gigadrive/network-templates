@@ -7,6 +7,11 @@ set -euo pipefail
 
 export PORT=8080 ADMIN_PASSWORD=training API_TOKEN=training GIGADRIVE_DATABASE_MAIN_URL=file:/tmp/training.db
 
+# The cache records each jar's modification time and is ignored at start-up if one differs.
+# Gigadrive Network sets every file's time to 0 (1 January 1970) when it turns the image into the
+# Function's file system, so the jars get that time here too, before the cache records it.
+find /app -exec touch -h -d @0 {} +
+
 # The JVM flags match the CMD in the Dockerfile, so the cache fits the runtime. -Xlog:aot=error
 # hides a warning for each class the cache skips: Spring ships some classes twice, for older and
 # newer Java versions, and the cache keeps one copy.
