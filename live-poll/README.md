@@ -37,7 +37,7 @@ One poll lives on one copy of the Function, and every open socket counts against
 | ---------- | ------------------------ | ------------ |
 | Starter    | 100 requests             | about 100    |
 | Pro        | 500 requests             | about 500    |
-| Enterprise | Unlimited                | 500 per copy |
+| Enterprise | Increased                | 500 per copy |
 
 A copy holds 250 WebSockets per 256 MB of memory, so the 512 MB in `gigadrive.yaml` holds 500. To go past 500 on Enterprise, raise `memory`. The big screen and each phone loading the page take a slot too, so plan for a few less than the figure. A connection refused at the limit gets status 429 and the page retries on its own.
 

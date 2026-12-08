@@ -146,7 +146,7 @@ export function votePage(poll: Poll, voterToken: string): string {
 }
 
 export function screenPage(poll: Poll, joinUrl: string, qrSvg: string, token: string | null): string {
-  const joinLabel = joinUrl.replace(/^https?:\/\//, '');
+  const { host: joinHost, pathname: joinPath } = new URL(joinUrl);
   return layout(
     `${poll.question} · Live poll`,
     `<main class="screen" id="screen" data-code="${poll.code}" data-token="${token ?? ''}">
@@ -170,7 +170,7 @@ export function screenPage(poll: Poll, joinUrl: string, qrSvg: string, token: st
   <aside class="join-panel">
     <div class="qr">${qrSvg}</div>
     <p class="join-hint">Scan, or go to</p>
-    <p class="join-url">${escape(joinLabel)}</p>
+    <p class="join-url">${escape(joinHost)}<wbr>${escape(joinPath)}</p>
     <p class="join-hint">Code</p>
     <p class="join-code">${poll.code}</p>
   </aside>

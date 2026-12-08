@@ -430,7 +430,8 @@ form {
 .join-url {
   font-weight: 600;
   font-size: 1.05rem;
-  word-break: break-all;
+  /* A long deployment hostname wraps before the path (the <wbr>), not in the middle of a word. */
+  overflow-wrap: anywhere;
   margin: 0;
 }
 
