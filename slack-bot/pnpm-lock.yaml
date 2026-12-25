@@ -13,13 +13,13 @@ importers:
         version: 0.19.1(@libsql/client@0.18.0)(bare-buffer@3.7.4)(effect@4.2.1)(typescript@7.0.2)
       '@hono/node-server':
         specifier: ^2.1.11
-        version: 2.1.11(hono@4.13.23)
+        version: 2.1.11(hono@4.13.26)
       '@libsql/client':
         specifier: ^0.18.0
         version: 0.18.0
       hono:
         specifier: ^4.13.23
-        version: 4.13.23
+        version: 4.13.26
     devDependencies:
       '@types/node':
         specifier: ^22.20.7
@@ -652,8 +652,8 @@ packages:
   graceful-fs@4.2.12:
     resolution: {integrity: sha512-iuyGF2E4oafQfPsRrG2wtY2ILupMhvtdrhzrxB+0VcjsPpSPttpfYdjnGFGsTi5MaJFjI1jOKHPQ6UTbTj9TAw==}
 
-  hono@4.13.23:
-    resolution: {integrity: sha512-OS90dj7dcsftEEWCOef8jRbnHE5lbrOq0hNRqjSyPsOnaGZvvfof1KS05hQNb4kUOCfDq1mG3PmHoX37DMnHQg==}
+  hono@4.13.26:
+    resolution: {integrity: sha512-VHFrQfA69ha3J0bpxZ0P0GgoKVv6vMH6kmhYC5jmWfRrDt3z5GspR7UrCSyDAc63reI9VvsfdWvPUXjzNU3xYQ==}
     engines: {node: '>=16.9.0'}
 
   ieee754@1.2.1:
@@ -1069,9 +1069,9 @@ snapshots:
       - supports-color
       - typescript
 
-  '@hono/node-server@2.1.11(hono@4.13.23)':
+  '@hono/node-server@2.1.11(hono@4.13.26)':
     dependencies:
-      hono: 4.13.23
+      hono: 4.13.26
 
   '@isaacs/cliui@8.0.2':
     dependencies:
@@ -1466,7 +1466,7 @@ snapshots:
 
   graceful-fs@4.2.12: {}
 
-  hono@4.13.23: {}
+  hono@4.13.26: {}
 
   ieee754@1.2.1: {}
 
